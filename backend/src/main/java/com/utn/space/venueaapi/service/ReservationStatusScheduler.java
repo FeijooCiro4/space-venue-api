@@ -47,7 +47,13 @@ public class ReservationStatusScheduler {
             reservationService.cancelReservation(id, ECancellationReason.EXPIRED);
         }
 
-        int expired = expiredIds.size();
+        // Aceptadas por el dueño que el cliente no pagó antes del plazo
+        List<Integer> unpaidIds = reservationRepository.findExpiredPendingPaymentIds(now);
+        for (Integer id : unpaidIds) {
+            reservationService.cancelReservation(id, ECancellationReason.PAYMENT_EXPIRED);
+        }
+
+        int expired = expiredIds.size() + unpaidIds.size();
 
         if (started > 0 || completed > 0 || expired > 0) {
             log.info("Estados de reservas actualizados: {} iniciadas, {} completadas, {} expiradas",

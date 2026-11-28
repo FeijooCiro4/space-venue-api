@@ -62,6 +62,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/usuarios").permitAll()
                         .requestMatchers("/api/spaces/search").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/comments/byspaceid/**").permitAll()
+                        // Avisos de pago: los manda Mercado Pago sin JWT (ver PaymentWebhookController)
+                        .requestMatchers(HttpMethod.POST, "/api/v1/payments/webhook").permitAll()
                         .requestMatchers(
                                 "/v3/api-docs/**",
                                 "/v3/api-docs.yaml",

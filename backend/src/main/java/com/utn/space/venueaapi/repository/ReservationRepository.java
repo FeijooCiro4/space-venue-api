@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -128,4 +129,40 @@ ORDER BY r.fromDate DESC
             @Param("title") String title,
             @Param("from") LocalDateTime from,
             @Param("to") LocalDateTime to);
+
+    // Reservas aceptadas por el dueño que el cliente no pagó a tiempo
+    @Query("""
+    SELECT r.id FROM Reservation r
+    WHERE r.status = com.utn.space.venueaapi.model.ReservationStatus.PENDING_PAYMENT
+      AND r.isActive = true
+      AND (r.paymentDeadline IS NULL OR r.paymentDeadline <= :now OR r.fromDate <= :now)
+    """)
+    List<Integer> findExpiredPendingPaymentIds(@Param("now") LocalDateTime now);
+
+    // Reservas canceladas con un reembolso que todavía no se pudo hacer en Mercado Pago
+    @Query("""
+    SELECT r.id FROM Reservation r
+    WHERE r.status = com.utn.space.venueaapi.model.ReservationStatus.CANCELLED
+      AND r.refundPending = true
+    """)
+    List<Integer> findPendingRefundIds();
+
+    // Reservas activas de los espacios de un dueño en ciertos estados
+    @Query("""
+    SELECT r FROM Reservation r
+    WHERE r.space.consumerOwner.idConsumer = :idOwner
+      AND r.isActive = true
+      AND r.status IN :statuses
+    """)
+    List<Reservation> findActiveByOwnerAndStatusIn(@Param("idOwner") Integer idOwner,
+                                                    @Param("statuses") List<ReservationStatus> statuses);
+
+    // Reserva que tiene esa orden de Mercado Pago como la última creada para pagarla
+    Optional<Reservation> findFirstByMpOrderId(String mpOrderId);
+
+    // Guarda la última orden de Mercado Pago sin tocar el resto de la reserva
+    @Transactional
+    @Modifying
+    @Query("UPDATE Reservation r SET r.mpOrderId = :orderId WHERE r.id = :id")
+    void updateMpOrderId(@Param("id") Integer id, @Param("orderId") String orderId);
 }

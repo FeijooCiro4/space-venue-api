@@ -80,10 +80,16 @@ public class Space {
                 && (c.getRol() == ERoles.ROLE_OFFERER || c.getRol() == ERoles.ROLE_ADMIN);
     }
 
-    // Un espacio se muestra en los listados públicos y se puede reservar solo si está activo y su dueño está disponible.
-    // Las queries de SpaceRepository repiten esta regla (ver SpaceRepository.BOOKABLE)
+    // Además de estar disponible, el dueño tiene que tener conectada su cuenta de Mercado Pago para poder cobrar
+    @JsonIgnore
+    public boolean isOwnerPaymentReady() {
+        return isOwnerAvailable() && Boolean.TRUE.equals(consumerOwner.getMpConnected());
+    }
+
+    // Un espacio se muestra en los listados públicos y se puede reservar solo si está activo, su dueño está disponible
+    // y tiene la cuenta de Mercado Pago conectada. Las queries de SpaceRepository repiten esta regla (ver SpaceRepository.BOOKABLE)
     @JsonIgnore
     public boolean isBookable() {
-        return Boolean.TRUE.equals(isActive) && isOwnerAvailable();
+        return Boolean.TRUE.equals(isActive) && isOwnerPaymentReady();
     }
 }

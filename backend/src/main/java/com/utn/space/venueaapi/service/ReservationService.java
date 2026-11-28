@@ -97,10 +97,18 @@ public class ReservationService {
     // bloquean nuevas reservas; el front las muestra como "Pendiente".
     private static final List<ReservationStatus> CALENDAR_STATUSES = List.of(
             ReservationStatus.TENTATIVE,
+            ReservationStatus.PENDING_PAYMENT,
             ReservationStatus.CONFIRMED,
             ReservationStatus.IN_PROGRESS,
             ReservationStatus.COMPLETED
     );
+
+    // Plazo de pago: lo que llegue primero entre 24 h desde que el dueño acepta y 2 h antes del inicio
+    private static final Duration PAYMENT_WINDOW = Duration.ofHours(24);
+    private static final Duration PAYMENT_CUTOFF_BEFORE_START = Duration.ofHours(2);
+    // Si el plazo que queda es menor a esto, no se puede aceptar la reserva
+    private static final Duration MIN_PAYMENT_WINDOW = Duration.ofMinutes(15);
+    private static final java.time.format.DateTimeFormatter FECHA_HORA = java.time.format.DateTimeFormatter.ofPattern("dd/MM HH:mm");
 
     // Rango máximo que se puede pedir de una vez (una grilla mensual son 42 días).
     private static final long CALENDAR_MAX_DAYS = 62;
@@ -276,12 +284,27 @@ public class ReservationService {
         requireState(reservation, ReservationStatus.TENTATIVE);
         Space space = spaceService.findByIdForUpdate(reservation.getSpace().getIdSpace());
         validateBooking(reservation.getConsumer(), space, reservation.getFromDate(), reservation.getUntilDate(), id);
-        reservation.setStatus(ReservationStatus.CONFIRMED);
+        LocalDateTime deadline = paymentDeadline(AppClock.now(), reservation.getFromDate());
+        // El dueño la acepta; queda confirmada recién cuando el cliente paga (ver PaymentServiceImpl)
+        reservation.setStatus(ReservationStatus.PENDING_PAYMENT);
+        reservation.setPaymentDeadline(deadline);
         notificationService.createNotification(reservation.getConsumer(),
-                "Tu reserva en " + space.getNameSpace() + " ha sido confirmada. ¡Ya puedes pagar!",
+                "El dueño aceptó tu reserva en " + space.getNameSpace() + ". Tenés hasta el "
+                        + deadline.format(FECHA_HORA) + " para pagarla; si no, se cancela.",
                 ENotificationType.RESERVATION_CONFIRMED,
                 reservation.getId());
         return reservationRepository.save(reservation);
+    }
+
+    // Hasta cuándo puede pagar el cliente si el dueño acepta ahora
+    static LocalDateTime paymentDeadline(LocalDateTime now, LocalDateTime fromDate) {
+        LocalDateTime byWindow = now.plus(PAYMENT_WINDOW);
+        LocalDateTime byStart = fromDate.minus(PAYMENT_CUTOFF_BEFORE_START);
+        LocalDateTime deadline = byWindow.isBefore(byStart) ? byWindow : byStart;
+        if (deadline.isBefore(now.plus(MIN_PAYMENT_WINDOW))) {
+            throw new InvalidReservationException("Ya no se puede aceptar esta reserva: el cliente tiene que poder pagarla hasta 2 horas antes del inicio.");
+        }
+        return deadline.withNano(0);
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
@@ -313,7 +336,7 @@ public class ReservationService {
     @Transactional(readOnly = true)
     public CancellationRefundDTO previewCancellation(Integer id, String username, boolean isAdmin) {
         Reservation reservation = findById(id);
-        requireState(reservation, ReservationStatus.TENTATIVE, ReservationStatus.CONFIRMED);
+        requireState(reservation, ReservationStatus.TENTATIVE, ReservationStatus.PENDING_PAYMENT, ReservationStatus.CONFIRMED);
         return cancellationRefundService.preview(reservation, resolveCancellationReason(reservation, username, isAdmin));
     }
 
@@ -332,7 +355,7 @@ public class ReservationService {
     }
 
     private Reservation cancelReservation(Reservation reservation, ECancellationReason reason) {
-        requireState(reservation, ReservationStatus.TENTATIVE, ReservationStatus.CONFIRMED);
+        requireState(reservation, ReservationStatus.TENTATIVE, ReservationStatus.PENDING_PAYMENT, ReservationStatus.CONFIRMED);
         reservation.setStatus(ReservationStatus.CANCELLED);
         reservation.setCancellationReason(reason);
         // Aplica la política de cancelación y deja guardado el resultado en la reserva
@@ -361,6 +384,16 @@ public class ReservationService {
                         reservation.getId());
                 notificationService.createNotification(owner,
                         "La reserva de " + cliente + " en " + espacio + " se canceló porque no la confirmaste antes de la fecha de inicio.",
+                        ENotificationType.RESERVATION_CANCELLED,
+                        reservation.getId());
+            }
+            case PAYMENT_EXPIRED -> {
+                notificationService.createNotification(client,
+                        "Tu reserva \"" + reservation.getTitle() + "\" en " + espacio + " se canceló porque no se pagó a tiempo.",
+                        ENotificationType.RESERVATION_CANCELLED,
+                        reservation.getId());
+                notificationService.createNotification(owner,
+                        "La reserva de " + cliente + " en " + espacio + " se canceló porque el cliente no la pagó a tiempo. El horario quedó libre.",
                         ENotificationType.RESERVATION_CANCELLED,
                         reservation.getId());
             }

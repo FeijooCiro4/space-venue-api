@@ -17,9 +17,11 @@ import java.util.Optional;
 
 @Repository
 public interface SpaceRepository extends JpaRepository<Space, Integer> {
-    // Misma regla que Space.isBookable(): espacio activo y dueño con cuenta activa y rol OFFERER o ADMIN
+    // Misma regla que Space.isBookable(): espacio activo, dueño con cuenta activa, rol OFFERER o ADMIN
+    // y cuenta de Mercado Pago conectada
     String BOOKABLE = "s.isActive = true AND s.consumerOwner.credentials.isActive = true " +
-            "AND s.consumerOwner.credentials.rol IN (com.utn.space.venueaapi.model.ERoles.ROLE_OFFERER, com.utn.space.venueaapi.model.ERoles.ROLE_ADMIN)";
+            "AND s.consumerOwner.credentials.rol IN (com.utn.space.venueaapi.model.ERoles.ROLE_OFFERER, com.utn.space.venueaapi.model.ERoles.ROLE_ADMIN) " +
+            "AND EXISTS (SELECT 1 FROM MercadoPagoAccount mpa WHERE mpa.consumer = s.consumerOwner)";
 
     // Indica si el usuario tiene espacios que no fueron eliminados por él.
     // Se usa para no quitarle el rol OFFERER a alguien que todavía gestiona espacios
