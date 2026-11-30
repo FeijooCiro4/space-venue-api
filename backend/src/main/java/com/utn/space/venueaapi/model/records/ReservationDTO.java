@@ -60,6 +60,9 @@ public record ReservationDTO (
 
 
     @Schema(description = "Lista de las IDs de los servicios agregados")
-    List<Integer> idServicesSelec
+    List<Integer> idServicesSelec,
+
+    @Schema(description = "Servicios a contratar con su cantidad. Tiene prioridad sobre idServicesSelec")
+    List<SelectServiceDTO> servicesSelected
 ){
 }

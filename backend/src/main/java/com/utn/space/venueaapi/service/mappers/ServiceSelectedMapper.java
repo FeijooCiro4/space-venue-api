@@ -10,7 +10,9 @@ public class ServiceSelectedMapper {
                 serviceSelected.getId(),
                 serviceSelected.getPriceAtReservation(),
                 serviceSelected.getDescriptionFrozen(),
-                serviceSelected.getReservation().getId()
+                serviceSelected.getReservation().getId(),
+                serviceSelected.getIdService(),
+                serviceSelected.getQuantity()
         );
     }
 

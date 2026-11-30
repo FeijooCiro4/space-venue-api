@@ -3,6 +3,8 @@ package com.utn.space.venueaapi.model.records;
 import com.utn.space.venueaapi.model.flags.Create;
 import com.utn.space.venueaapi.model.flags.Update;
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
@@ -27,6 +29,11 @@ public record SpaceServiceItemDTO(
         @NotNull(groups = {Create.class, Update.class})
         @Schema(description = "Identifica si esta activo")
         Boolean isActive,
+
+        @Min(value = 1, groups = {Create.class, Update.class})
+        @Max(value = 99, groups = {Create.class, Update.class})
+        @Schema(description = "Cantidad máxima que se puede contratar de este servicio por reserva. Vacío = 1 (no acumulable)", example = "5")
+        Integer maxQuantity,
 
         @NotNull(groups = {Create.class, Update.class})
         @Schema(description = "Identificador único del Espacio al que pertenece", example = "9")

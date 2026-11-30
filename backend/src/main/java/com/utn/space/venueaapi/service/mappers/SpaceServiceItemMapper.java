@@ -11,6 +11,7 @@ public class SpaceServiceItemMapper {
                 spaceServiceItem.getDescription(),
                 spaceServiceItem.getPrice(),
                 spaceServiceItem.getIsActive(),
+                spaceServiceItem.getMaxQuantity(),
                 spaceServiceItem.getSpace().getIdSpace()
         );
     }
@@ -21,6 +22,7 @@ public class SpaceServiceItemMapper {
                 serviceItemDTO.description(),
                 serviceItemDTO.price(),
                 serviceItemDTO.isActive(),
+                serviceItemDTO.maxQuantity() == null ? 1 : serviceItemDTO.maxQuantity(),
                 space
         );
     }
@@ -31,6 +33,7 @@ public class SpaceServiceItemMapper {
                 serviceItemDTO.description(),
                 serviceItemDTO.price(),
                 serviceItemDTO.isActive(),
+                serviceItemDTO.maxQuantity() == null ? 1 : serviceItemDTO.maxQuantity(),
                 space
         );
     }

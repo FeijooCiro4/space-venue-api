@@ -19,5 +19,5 @@ public record SpaceResponseDTO(
 ) {
     public record PublicOwner(Integer idConsumer, String firstname, String lastname) {}
     public record PublicLocation(Integer idLocation, BigDecimal longitude, BigDecimal latitude) {}
-    public record PublicService(Integer id, String description, BigDecimal price, Boolean isActive) {}
+    public record PublicService(Integer id, String description, BigDecimal price, Boolean isActive, Integer maxQuantity) {}
 }

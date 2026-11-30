@@ -5,6 +5,7 @@ import com.utn.space.venueaapi.model.Reservation;
 import com.utn.space.venueaapi.model.Space;
 import com.utn.space.venueaapi.model.ServiceSelected;
 import com.utn.space.venueaapi.model.records.ReservationDTO;
+import org.mapstruct.BeanMapping;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.Named;
@@ -18,8 +19,10 @@ public interface ReservationMapper {
     @Mapping(target = "idConsumer", source = "consumer.idConsumer")
     @Mapping(target = "idSpace", source = "space.idSpace")
     @Mapping(target = "idServicesSelec", source = "services", qualifiedByName = "mapServicesToIds")
+    @Mapping(target = "servicesSelected", ignore = true)
     ReservationDTO toDTO(Reservation reservation);
 
+    @BeanMapping(ignoreUnmappedSourceProperties = "servicesSelected")
     @Mapping(target = "consumer", ignore = true)
     @Mapping(target = "space", ignore = true)
     @Mapping(target = "services", ignore = true)
