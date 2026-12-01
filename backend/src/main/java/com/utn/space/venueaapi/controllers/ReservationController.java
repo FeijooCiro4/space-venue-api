@@ -1,7 +1,5 @@
 package com.utn.space.venueaapi.controllers;
 
-import com.mercadopago.exceptions.MPApiException;
-import com.mercadopago.exceptions.MPException;
 import com.utn.space.venueaapi.model.Reservation;
 import com.utn.space.venueaapi.model.ReservationStatus;
 import com.utn.space.venueaapi.model.flags.Create;
@@ -13,6 +11,7 @@ import com.utn.space.venueaapi.model.records.ReservationDTO;
 import com.utn.space.venueaapi.security.JwtUtil;
 import com.utn.space.venueaapi.service.ConsumerService;
 import com.utn.space.venueaapi.service.IPaymentService;
+import com.utn.space.venueaapi.service.MercadoPagoOrdersClient;
 import com.utn.space.venueaapi.service.ReservationService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -65,14 +64,15 @@ public class ReservationController {
     @Operation(
             summary = "Genera el enlace de pago de una reserva",
             description = """
-                La reserva debe pertenecer al usuario autenticado y estar en estado CONFIRMED.
-                Devuelve la URL de inicio de pago de Mercado Pago.
+                La reserva debe pertenecer al usuario autenticado, estar en estado PENDING_PAYMENT (aceptada por el dueño)
+                y dentro del plazo de pago. El pago se cobra en la cuenta de Mercado Pago del dueño y la plataforma
+                retiene su comisión. Devuelve la URL de inicio de pago de Mercado Pago.
                 """
     )
     @ApiResponses({
             @ApiResponse(
                     responseCode = "200",
-                    description = "Preferencia de pago creada",
+                    description = "Orden de pago creada",
                     content = @Content(
                             schema = @Schema(
                                     type = "object",
@@ -80,38 +80,38 @@ public class ReservationController {
                             )
                     )
             ),
-            @ApiResponse(responseCode = "400", description = "La reserva no está confirmada",
+            @ApiResponse(responseCode = "400", description = "La reserva no está esperando el pago, venció el plazo o ya está pagada",
                     content = @Content(schema = @Schema(implementation = ErrorResponseDTO.class))),
             @ApiResponse(responseCode = "502", description = "Error al comunicarse con Mercado Pago",
                     content = @Content(schema = @Schema(implementation = ErrorResponseDTO.class))),
             @ApiResponse(responseCode = "500", description = "Error inesperado",
                     content = @Content(schema = @Schema(implementation = ErrorResponseDTO.class)))
     })
-    @PreAuthorize("hasAnyRole('CLIENT', 'OFFERER') and @securityUtils.isReservationOwner(#id, authentication.name)")
+    @PreAuthorize("@securityUtils.isReservationOwner(#id, authentication.name)")
     @SecurityRequirement(name = "bearerAuth")
     public ResponseEntity<?> createPaymentPreference(@Parameter(description = "ID de la Reservación") @PathVariable Integer id) {
         try {
             Reservation reservation = reservationService.findById(id);
 
-            // No se puede pagar si el dueño fue dado de baja o ya no es oferente.
-            // Se usa isOwnerAvailable y no isBookable: un espacio que volvió a aprobación conserva sus reservas (y se pueden pagar).
-            // Si el espacio se eliminó o lo desactivó el admin, sus reservas ya se cancelaron
-            if (!reservation.getSpace().isOwnerAvailable()) {
-                return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(new ErrorResponseDTO(400, HttpStatus.BAD_REQUEST.getReasonPhrase(), "El espacio ya no está disponible para reservas."));
+            // No se puede pagar si el dueño fue dado de baja, ya no es oferente o desconectó su cuenta de Mercado Pago.
+            // Se usa isOwnerPaymentReady y no isBookable: un espacio que volvió a aprobación conserva sus reservas (y se pueden pagar)
+            if (!reservation.getSpace().isOwnerPaymentReady()) {
+                return badRequest("El dueño del espacio no puede recibir pagos en este momento.");
+            }
+            if (reservation.getStatus() != ReservationStatus.PENDING_PAYMENT) {
+                return badRequest(Boolean.TRUE.equals(reservation.getPaid())
+                        ? "La reserva ya está pagada."
+                        : "Solo se pueden pagar las reservas que el dueño aceptó y están esperando el pago.");
+            }
+            if (reservation.getPaymentDeadline() != null && !reservation.getPaymentDeadline().isAfter(com.utn.space.venueaapi.config.AppClock.now())) {
+                return badRequest("Venció el plazo para pagar esta reserva.");
             }
 
-            // Validar que la reserva esté confirmada por el dueño antes de poder pagar
-            if (!"CONFIRMED".equals(reservation.getStatus().toString())) {
-                return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(new ErrorResponseDTO(400, HttpStatus.BAD_REQUEST.getReasonPhrase(), "La reserva debe ser confirmada por el dueño del espacio antes de poder pagar."));
-            }
+            // Crea la orden de pago en Mercado Pago y devuelve la URL del checkout
+            String checkoutUrl = paymentService.createCheckout(reservation);
+            return ResponseEntity.ok(Collections.singletonMap("initPoint", checkoutUrl));
 
-            // Invocar al servicio de Mercado Pago para generar el link
-            String initPointUrl = paymentService.createPreference(reservation);
-
-            // Retornar la URL de pago en una respuesta JSON
-            return ResponseEntity.ok(Collections.singletonMap("initPoint", initPointUrl));
-
-        } catch (MPException | MPApiException e) {
+        } catch (MercadoPagoOrdersClient.ApiException | IllegalStateException e) {
             // Errores específicos del SDK de Mercado Pago (credenciales inválidas, problemas de API, etc.)
             String errorMsg = e.getMessage() != null ? e.getMessage() : "Error desconocido en Mercado Pago";
             org.slf4j.LoggerFactory.getLogger(this.getClass())
@@ -121,6 +121,33 @@ public class ReservationController {
             org.slf4j.LoggerFactory.getLogger(this.getClass()).error("❌ Error inesperado en checkout para reserva {}: {}", id, e.getMessage(), e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(new ErrorResponseDTO(500, HttpStatus.INTERNAL_SERVER_ERROR.getReasonPhrase(), "Error inesperado del sistema"));
         }
+    }
+
+    @PostMapping("/{id}/payment-sync")
+    @Operation(
+            summary = "Consulta el pago de una reserva en Mercado Pago",
+            description = """
+                La llama la pantalla de resultado al volver del checkout: consulta a Mercado Pago la última orden de pago
+                de la reserva y, si está pagada, la confirma (sin esperar el aviso de Mercado Pago). Devuelve el estado
+                de la reserva.
+                """
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Estado de la reserva",
+                    content = @Content(schema = @Schema(type = "object", example = "{\"status\":\"CONFIRMED\"}"))),
+            @ApiResponse(responseCode = "403", description = "La reserva no es del usuario autenticado")
+    })
+    @PreAuthorize("@securityUtils.isReservationOwner(#id, authentication.name)")
+    @SecurityRequirement(name = "bearerAuth")
+    public ResponseEntity<Map<String, String>> syncPayment(@Parameter(description = "ID de la Reservación") @PathVariable Integer id) {
+        try {
+            paymentService.syncReservationPayment(id);
+        } catch (Exception e) {
+            // Si Mercado Pago no responde, igual se devuelve el estado actual; el aviso puede llegar después
+            org.slf4j.LoggerFactory.getLogger(this.getClass())
+                    .warn("No se pudo consultar el pago de la reserva {}: {}", id, e.getMessage());
+        }
+        return ResponseEntity.ok(Map.of("status", reservationService.findById(id).getStatus().name()));
     }
 
     @GetMapping
@@ -332,7 +359,7 @@ public class ReservationController {
     @PreAuthorize("hasRole('ADMIN') or @securityUtils.isSpaceOwnerOfReservation(#id, authentication.name)")
     @Operation(
             summary = "El dueño confirma una reserva",
-            description = "Cambia el estado de TENTATIVE a CONFIRMED. Solo se puede confirmar una reserva activa pendiente."
+            description = "El dueño acepta la reserva: pasa de TENTATIVE a PENDING_PAYMENT y se fija el plazo de pago (24 h o hasta 2 h antes del inicio, lo que llegue primero). Pasa a CONFIRMED cuando el cliente paga."
     )
     public ResponseEntity<Reservation> confirmReservation(@Parameter(description = "ID de la Reservación") @PathVariable Integer id){
         return ResponseEntity
@@ -369,8 +396,8 @@ public class ReservationController {
     @PreAuthorize("hasRole('ADMIN') or @securityUtils.canReadReservation(#id, authentication.name)")
     @Operation(
             summary = "Cancela una reserva",
-            description = "Cambia el estado de TENTATIVE o CONFIRMED a CANCELLED. Si estaba pagada (CONFIRMED) aplica la política "
-                    + "de cancelación y guarda el reembolso en la reserva (refundPercentage, refundAmount)."
+            description = "Cambia el estado de TENTATIVE, PENDING_PAYMENT o CONFIRMED a CANCELLED. Si estaba pagada (CONFIRMED) aplica la política "
+                    + "de cancelación, guarda el reembolso en la reserva (refundPercentage, refundAmount) y lo pide a Mercado Pago."
     )
     @SecurityRequirement(name = "bearerAuth")
     public ResponseEntity<Reservation> cancelReservation(@Parameter(description = "ID de la Reservación") @PathVariable Integer id,
@@ -433,4 +460,9 @@ public class ReservationController {
     }
 
 
+
+    private static ResponseEntity<ErrorResponseDTO> badRequest(String message) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(new ErrorResponseDTO(400, HttpStatus.BAD_REQUEST.getReasonPhrase(), message));
+    }
 }
