@@ -166,3 +166,21 @@ para obtenerlo se usa `/api/auth/login`.
 No se requiere migración de esquema. Esta corrección arregla las altas nuevas: los hashes
 que ya se guardaron con doble codificación no pueden recuperarse y esas cuentas necesitan
 restablecer su contraseña. No se modifican automáticamente las credenciales existentes.
+
+## Calificación privada de clientes
+
+Los oferentes pueden calificar de forma privada al cliente asociado a una reserva completada.
+La calificación es independiente de los comentarios públicos de espacios y no modifica
+`Space.rating` ni `Space.commentCount`.
+
+- `POST /api/reservations/{id}/client-rating`: crea la calificación.
+- `PUT /api/reservations/{id}/client-rating`: modifica la calificación.
+- `GET /api/reservations/{id}/client-rating`: consulta la calificación de una reserva.
+- `DELETE /api/reservations/{id}/client-rating`: realiza baja lógica.
+- `GET /api/reservations/owner/client-ratings?idReservation={id}`: lista las calificaciones
+  privadas de los espacios del oferente. Sin filtro devuelve todas las del oferente.
+
+Solo están habilitadas reservas activas en estado `COMPLETED` y pertenecientes a un espacio
+del oferente autenticado. Se permite una calificación activa por reserva, con puntuación de
+1 a 5 y comentario privado opcional de hasta 500 caracteres. El administrador puede consultar
+las calificaciones y modificar o eliminar cualquiera.
