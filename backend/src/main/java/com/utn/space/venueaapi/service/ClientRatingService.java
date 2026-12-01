@@ -10,6 +10,7 @@ import com.utn.space.venueaapi.model.records.ClientRatingDTO;
 import com.utn.space.venueaapi.repository.ClientRatingRepository;
 import com.utn.space.venueaapi.repository.ReservationRepository;
 import jakarta.transaction.Transactional;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -25,6 +26,7 @@ public class ClientRatingService {
     private final ReservationRepository reservationRepository;
     private final ConsumerService consumerService;
 
+    @Autowired
     public ClientRatingService(ClientRatingRepository clientRatingRepository,
                                ReservationRepository reservationRepository,
                                ConsumerService consumerService) {
@@ -33,6 +35,10 @@ public class ClientRatingService {
         this.consumerService = consumerService;
     }
 
+    /**
+     * Registra una calificación para el cliente de una reserva completada.
+     * El cliente y el oferente se obtienen de la reserva y de la sesión autenticada.
+     */
     @Transactional
     public ClientRatingDTO create(Integer reservationId, ClientRatingDTO dto) {
         Reservation reservation = validateReservationForRating(reservationId);
@@ -58,6 +64,9 @@ public class ClientRatingService {
         return map(clientRatingRepository.save(rating));
     }
 
+    /**
+     * Actualiza la puntuación y el comentario, permitiendo cambios solo al autor o a un administrador.
+     */
     @Transactional
     public ClientRatingDTO update(Integer reservationId, ClientRatingDTO dto) {
         validateReservationForRating(reservationId);
@@ -76,6 +85,9 @@ public class ClientRatingService {
         return map(clientRatingRepository.save(rating));
     }
 
+    /**
+     * Desactiva la calificación sin eliminar el registro, conservando su historial.
+     */
     @Transactional
     public void delete(Integer reservationId) {
         validateReservationForRating(reservationId);
@@ -87,6 +99,9 @@ public class ClientRatingService {
         clientRatingRepository.save(rating);
     }
 
+    /**
+     * Busca la calificación de una reserva y comprueba que quien consulta tenga acceso privado.
+     */
     public ClientRatingDTO findByReservation(Integer reservationId) {
         Reservation reservation = reservationRepository.findById(reservationId)
                 .orElseThrow(() -> new IdNotFoundException("la reserva", reservationId));
@@ -97,6 +112,10 @@ public class ClientRatingService {
         return map(rating);
     }
 
+    /**
+     * Lista de calificaciones activas de las reservas del oferente autenticado; los administradores
+     * pueden listar todas o filtrar por una reserva.
+     */
     public List<ClientRatingDTO> findForOwner(Integer reservationId) {
         Integer offererId = consumerService.getLoggedConsumerId();
         if (isAdmin()) {
@@ -118,12 +137,18 @@ public class ClientRatingService {
                 .toList();
     }
 
+    /**
+     * Obtiene el dueño del espacio de una reserva, usado para aplicar el filtro de administrador.
+     */
     private Integer findOwnerIdForReservation(Integer reservationId) {
         Reservation reservation = reservationRepository.findById(reservationId)
                 .orElseThrow(() -> new IdNotFoundException("la reserva", reservationId));
         return reservation.getSpace().getConsumerOwner().getIdConsumer();
     }
 
+    /**
+     * Exige que la reserva exista, esté activa, completada y pertenezca al oferente autenticado.
+     */
     private Reservation validateReservationForRating(Integer reservationId) {
         Reservation reservation = reservationRepository.findById(reservationId)
                 .orElseThrow(() -> new IdNotFoundException("la reserva", reservationId));
@@ -137,6 +162,9 @@ public class ClientRatingService {
         return reservation;
     }
 
+    /**
+     * Permite continuar a administradores; para los demás, verifica que sean dueños del espacio.
+     */
     private void validateOwner(Reservation reservation) {
         if (isAdmin()) {
             return;
@@ -148,6 +176,9 @@ public class ClientRatingService {
         }
     }
 
+    /**
+     * Restringe la lectura, edición y baja al autor de la calificación o a un administrador.
+     */
     private void validateRatingAccess(ClientRating rating) {
         if (isAdmin()) {
             return;
@@ -158,24 +189,36 @@ public class ClientRatingService {
         }
     }
 
+    /**
+     * Indica si el usuario autenticado tiene la autoridad de administrador.
+     */
     private boolean isAdmin() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         return authentication != null && authentication.getAuthorities().stream()
                 .anyMatch(authority -> "ROLE_ADMIN".equals(authority.getAuthority()));
     }
 
+    /**
+     * Aplica la regla de negocio de puntuación entre 1 y 5.
+     */
     private void validateScore(Byte score) {
         if (score == null || score < 1 || score > 5) {
             throw new InvalidDataException("La puntuación debe estar entre 1 y 5.");
         }
     }
 
+    /**
+     * Evita que el ID de reserva enviado opcionalmente en el cuerpo contradiga el de la ruta.
+     */
     private void validateSubmittedReservationId(Integer reservationId, Integer submittedReservationId) {
         if (submittedReservationId != null && !Objects.equals(reservationId, submittedReservationId)) {
             throw new InvalidDataException("El identificador de la reserva no corresponde a la ruta solicitada.");
         }
     }
 
+    /**
+     * Recorta el comentario, convierte texto vacío en null y válida su longitud máxima.
+     */
     private String normalizeComment(String comment) {
         if (comment == null) {
             return null;
@@ -187,6 +230,9 @@ public class ClientRatingService {
         return normalized.isEmpty() ? null : normalized;
     }
 
+    /**
+     * Convierte la entidad a DTO y arma el nombre del cliente sin exponer sus datos de contacto.
+     */
     private ClientRatingDTO map(ClientRating rating) {
         Consumer client = rating.getClient();
         String clientName = ((client.getFirstname() == null ? "" : client.getFirstname()) + " "
