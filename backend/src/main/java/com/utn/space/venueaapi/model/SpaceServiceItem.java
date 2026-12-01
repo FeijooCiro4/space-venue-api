@@ -21,6 +21,12 @@ public class SpaceServiceItem {
     private BigDecimal price;
     private Boolean isActive;
 
+    @Column(name = "max_quantity")
+    private Integer maxQuantity;
+
+    // null (filas viejas) equivale a 1: no acumulable
+    public Integer getMaxQuantity() { return maxQuantity == null ? 1 : maxQuantity; }
+
     @ManyToOne
     @JoinColumn(name = "idSpace")
     @JsonBackReference

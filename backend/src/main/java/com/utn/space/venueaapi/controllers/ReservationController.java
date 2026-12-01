@@ -257,7 +257,7 @@ public class ReservationController {
                                   "isActive": null,
                                   "idConsumer": null,
                                   "idSpace": 2,
-                                  "idServicesSelec": [1, 2]
+                                  "servicesSelected": [{"idService": 1, "quantity": 2}, {"idService": 2}]
                                 }
                                 """
                             )
@@ -315,7 +315,7 @@ public class ReservationController {
                                   "untilDate": "2027-09-16T05:00:00",
                                   "idConsumer": 1,
                                   "idSpace": 2,
-                                  "idServicesSelec": [1, 2]
+                                  "servicesSelected": [{"idService": 1, "quantity": 2}, {"idService": 2}]
                                 }
                                 """
                             )

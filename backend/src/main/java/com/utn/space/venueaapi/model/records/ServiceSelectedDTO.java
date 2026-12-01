@@ -2,6 +2,7 @@ package com.utn.space.venueaapi.model.records;
 
 import com.utn.space.venueaapi.model.flags.Create;
 import com.utn.space.venueaapi.model.flags.Update;
+import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -17,6 +18,7 @@ public record ServiceSelectedDTO(
 
         @NotNull(groups = {Create.class, Update.class})
         @Positive(groups = {Create.class, Update.class})
+        @Schema(description = "Precio unitario congelado al momento de la reserva")
         BigDecimal priceAtReservation,
 
         @NotBlank(groups = {Create.class, Update.class})
@@ -24,5 +26,11 @@ public record ServiceSelectedDTO(
 
         @NotNull(groups = {Create.class, Update.class})
         @Positive(groups = {Create.class, Update.class})
-        Integer idReservation
+        Integer idReservation,
+
+        @Schema(description = "ID del servicio del catálogo, si aún existe")
+        Integer idService,
+
+        @Schema(description = "Cantidad contratada")
+        Integer quantity
 ){}

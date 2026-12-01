@@ -12,7 +12,7 @@ import java.util.List;
 @Repository
 public interface ServiceSelectedRepository extends JpaRepository<ServiceSelected,Integer> {
     //Este metodo hace una lista de todos los servicios que fueron contratados con una reserva
-    @Query("SELECT new com.utn.space.venueaapi.model.records.ServiceSelectedDTO(ss.id,ss.priceAtReservation,ss.descriptionFrozen, ss.reservation.id)" +
+    @Query("SELECT new com.utn.space.venueaapi.model.records.ServiceSelectedDTO(ss.id,ss.priceAtReservation,ss.descriptionFrozen, ss.reservation.id, ss.idService, COALESCE(ss.quantity, 1))" +
             "FROM ServiceSelected ss " +
             "WHERE ss.reservation.id = :idReservation")
     List<ServiceSelectedDTO> findServiceSelectedByIdReservation(@Param("idReservation") Integer idReservation);

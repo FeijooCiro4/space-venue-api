@@ -24,7 +24,7 @@ public final class PublicSpaceMapper {
                 deactivationReason(space),
                 space.isOwnerAvailable(),
                 space.getServices() == null ? List.of() : space.getServices().stream()
-                        .map(item -> new SpaceResponseDTO.PublicService(item.getId(), item.getDescription(), item.getPrice(), item.getIsActive()))
+                        .map(item -> new SpaceResponseDTO.PublicService(item.getId(), item.getDescription(), item.getPrice(), item.getIsActive(), item.getMaxQuantity()))
                         .toList());
     }
 

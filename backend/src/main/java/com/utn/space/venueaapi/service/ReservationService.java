@@ -6,6 +6,7 @@ import com.utn.space.venueaapi.model.*;
 import com.utn.space.venueaapi.model.records.CancellationRefundDTO;
 import com.utn.space.venueaapi.model.records.ReservationCalendarDTO;
 import com.utn.space.venueaapi.model.records.ReservationDTO;
+import com.utn.space.venueaapi.model.records.SelectServiceDTO;
 import com.utn.space.venueaapi.repository.SpaceServiceItemRepository;
 import com.utn.space.venueaapi.repository.PaymentRepository;
 import jakarta.persistence.EntityManager;
@@ -188,8 +189,15 @@ public class ReservationService {
         List<ServiceSelected> selected = new ArrayList<>();
         BigDecimal extras = BigDecimal.ZERO;
         var ids = new HashSet<Integer>();
-        if (dto.idServicesSelec() != null) {
-            for (Integer id : dto.idServicesSelec()) {
+        List<SelectServiceDTO> selections = dto.servicesSelected();
+        if (selections == null && dto.idServicesSelec() != null) {
+            selections = dto.idServicesSelec().stream()
+                    .map(id -> new SelectServiceDTO(id, 1))
+                    .toList();
+        }
+        if (selections != null) {
+            for (SelectServiceDTO selection : selections) {
+                Integer id = selection == null ? null : selection.idService();
                 if (id == null || !ids.add(id)) {
                     throw new InvalidReservationException("Los servicios seleccionados deben tener IDs válidos y no repetidos.");
                 }
@@ -201,8 +209,9 @@ public class ReservationService {
                 if (!Boolean.TRUE.equals(item.getIsActive())) {
                     throw new InvalidReservationException("El servicio seleccionado no está activo.");
                 }
-                selected.add(new ServiceSelected(item, reservation));
-                extras = extras.add(item.getPrice());
+                int quantity = ServiceSelectedService.validateSelection(item, reservation, selection.quantity());
+                selected.add(new ServiceSelected(item, reservation, quantity));
+                extras = extras.add(item.getPrice().multiply(BigDecimal.valueOf(quantity)));
             }
         }
         reservation.setTitle(dto.title());

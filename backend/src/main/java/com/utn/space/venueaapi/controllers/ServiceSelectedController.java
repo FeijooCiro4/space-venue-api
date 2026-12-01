@@ -1,6 +1,7 @@
 package com.utn.space.venueaapi.controllers;
 
 import com.utn.space.venueaapi.model.records.SelectServiceDTO;
+import com.utn.space.venueaapi.model.records.UpdateServiceQuantityDTO;
 import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -60,20 +61,20 @@ public class ServiceSelectedController {
             @PathVariable Integer idReservation,
             @io.swagger.v3.oas.annotations.parameters.RequestBody(
                     description = """
-                Lista de IDs de servicios del catálogo del espacio reservado.
-                Los IDs deben ser positivos, únicos y corresponder a servicios activos.
+                Lista de servicios del catálogo del espacio reservado con su cantidad opcional.
+                Los IDs deben ser positivos, únicos y corresponder a servicios activos; las cantidades respetan el máximo configurado.
                 La reserva debe estar en estado TENTATIVE y no tener pagos registrados.
                 """,
                     required = true,
                     content = @Content(
-                            array = @ArraySchema(schema = @Schema(type = "integer", format = "int32")),
+                            array = @ArraySchema(schema = @Schema(implementation = SelectServiceDTO.class)),
                             examples = @ExampleObject(
                                     name = "Servicios seleccionados",
-                                    value = "[1, 2]"
+                                    value = "[{\"idService\": 1, \"quantity\": 2}, {\"idService\": 2}]"
                             )
                     )
             )
-            @Valid @RequestBody List<@Valid Integer> servicesSelectedDTO){
+            @Valid @RequestBody List<@Valid SelectServiceDTO> servicesSelectedDTO){
         service.insertListOfServicesSelectedInAReservation(idReservation, servicesSelectedDTO);
     }
 
@@ -87,5 +88,19 @@ public class ServiceSelectedController {
     @SecurityRequirement(name = "bearerAuth")
     public void deselectOneServiceForAReservation(@PathVariable Integer id){
         service.deleteServiceSelectedForAReservation(id);
+    }
+
+    @PatchMapping("/{id}/quantity")
+    @PreAuthorize("hasRole('ADMIN') or @securityUtils.isSelectedServiceConsumer(#id, authentication.name)")
+    @Operation(
+            summary = "Actualiza la cantidad de un servicio seleccionado",
+            description = "Solo se permite mientras la reserva esté TENTATIVE y no tenga pagos registrados."
+    )
+    @ApiResponse(responseCode = "200", description = "Cantidad actualizada; respuesta sin cuerpo")
+    @SecurityRequirement(name = "bearerAuth")
+    public void updateQuantity(
+            @PathVariable Integer id,
+            @Valid @RequestBody UpdateServiceQuantityDTO request) {
+        service.updateQuantity(id, request.quantity());
     }
 }

@@ -13,7 +13,7 @@ import java.util.List;
 
 @Repository
 public interface SpaceServiceItemRepository extends JpaRepository<SpaceServiceItem,Integer> {
-    @Query("SELECT new com.utn.space.venueaapi.model.records.SpaceServiceItemDTO(ss.id, ss.description, ss.price, ss.isActive, sp.idSpace) " +
+    @Query("SELECT new com.utn.space.venueaapi.model.records.SpaceServiceItemDTO(ss.id, ss.description, ss.price, ss.isActive, COALESCE(ss.maxQuantity, 1), sp.idSpace) " +
             "FROM SpaceServiceItem ss " +
             "JOIN ss.space sp " +
             "WHERE sp.idSpace = :idSpace AND ss.isActive = true") //Cambio para tener en cuenta el soft delete
