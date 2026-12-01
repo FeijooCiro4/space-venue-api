@@ -41,7 +41,7 @@ public class ClientRating {
     @JsonIgnoreProperties({"credentials", "reservations", "password"})
     private Consumer offerer;
 
-    ///----------------------------------Informacion de la Calificacion---------------------------------------------------
+    ///----------------------------------Información de la Calificación---------------------------------------------------
     @Column(name = "score", nullable = false)
     private Byte score;
 
