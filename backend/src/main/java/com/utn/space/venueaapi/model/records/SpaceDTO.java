@@ -55,6 +55,6 @@ public record SpaceDTO(
         @Schema(description = "Actividad. La edición conserva el valor almacenado.")
         Boolean active,
 
-        @Schema(description = "Servicios para creación. En edición se conserva el catálogo; usar sus rutas específicas.")
+        @Schema(description = "Servicios para creación. Cada servicio acepta maxQuantity opcional (1 = no acumulable). En edición se conserva el catálogo; usar sus rutas específicas.")
         List<ServiceItemDTO> services
 ) {}

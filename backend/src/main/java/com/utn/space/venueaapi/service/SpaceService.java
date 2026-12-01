@@ -444,9 +444,13 @@ public class SpaceService {
                 if (sDto.price() == null || sDto.price().signum() < 0) {
                     throw new InvalidDataException("El precio de un servicio no puede ser negativo.");
                 }
+                if (sDto.maxQuantity() != null && (sDto.maxQuantity() < 1 || sDto.maxQuantity() > 99)) {
+                    throw new InvalidDataException("La cantidad máxima de un servicio debe estar entre 1 y 99.");
+                }
                 SpaceServiceItem item = new SpaceServiceItem();
                 item.setDescription(sDto.description());
                 item.setPrice(sDto.price());
+                item.setMaxQuantity(sDto.maxQuantity() == null ? 1 : sDto.maxQuantity());
                 item.setIsActive(true);
                 item.setSpace(space);
                 return item;
