@@ -42,6 +42,8 @@ public class ClientRatingController {
         this.clientRatingService = clientRatingService;
     }
 
+
+    ///------------------------------------------------------------------------------------------------------------------------/
     @PostMapping("/{idReservation}/client-rating")
     @PreAuthorize("hasAnyRole('OFFERER', 'ADMIN')")
     @SecurityRequirement(name = "bearerAuth")
@@ -94,6 +96,8 @@ public class ClientRatingController {
                 .body(clientRatingService.create(idReservation, dto));
     }
 
+
+    ///--------------------------------------------------------------------------------------------------------------------
     @PutMapping("/{idReservation}/client-rating")
     @PreAuthorize("hasAnyRole('OFFERER', 'ADMIN')")
     @SecurityRequirement(name = "bearerAuth")
@@ -144,6 +148,8 @@ public class ClientRatingController {
         return ResponseEntity.ok(clientRatingService.update(idReservation, dto));
     }
 
+
+    ///--------------------------------------------------------------------------------------------------------------------------------------------------------
     @GetMapping("/{idReservation}/client-rating")
     @PreAuthorize("hasAnyRole('OFFERER', 'ADMIN')")
     @SecurityRequirement(name = "bearerAuth")
@@ -164,6 +170,8 @@ public class ClientRatingController {
         return ResponseEntity.ok(clientRatingService.findByReservation(idReservation));
     }
 
+
+    ///-----------------------------------------------------------------------------------------------------------------------------------------------------------
     @DeleteMapping("/{idReservation}/client-rating")
     @PreAuthorize("hasAnyRole('OFFERER', 'ADMIN')")
     @SecurityRequirement(name = "bearerAuth")
@@ -185,6 +193,8 @@ public class ClientRatingController {
         return ResponseEntity.ok(new MessageResponseDTO("Calificación privada eliminada."));
     }
 
+
+    ///----------------------------------------------------------------------------------------------------------------------------------------------------------
     @GetMapping("/owner/client-ratings")
     @PreAuthorize("hasAnyRole('OFFERER', 'ADMIN')")
     @SecurityRequirement(name = "bearerAuth")
