@@ -25,12 +25,12 @@ public interface ClientRatingRepository extends JpaRepository<ClientRating, Inte
     @Query("""
             SELECT r FROM ClientRating r
             WHERE r.isActive = true
-              AND r.reservation.space.consumerOwner.idConsumer = :offererId
-              AND (:reservationId IS NULL OR r.reservation.id = :reservationId)
+              AND (:offererId IS NULL OR r.reservation.space.consumerOwner.idConsumer = :offererId)
+              AND (:clientId IS NULL OR r.client.idConsumer = :clientId)
             ORDER BY r.updatedAt DESC
             """)
-    List<ClientRating> findActiveForOwner(
+    List<ClientRating> findActiveForOffererAndClient(
             @Param("offererId") Integer offererId,
-            @Param("reservationId") Integer reservationId
+            @Param("clientId") Integer clientId
     );
 }

@@ -177,8 +177,9 @@ La calificación es independiente de los comentarios públicos de espacios y no 
 - `PUT /api/reservations/{id}/client-rating`: modifica la calificación.
 - `GET /api/reservations/{id}/client-rating`: consulta la calificación de una reserva.
 - `DELETE /api/reservations/{id}/client-rating`: realiza baja lógica.
-- `GET /api/reservations/owner/client-ratings?idReservation={id}`: lista las calificaciones
-  privadas de los espacios del oferente. Sin filtro devuelve todas las del oferente.
+- `GET /api/reservations/owner/client-ratings?idClient={id}`: lista las calificaciones
+  privadas de los espacios del oferente, filtradas opcionalmente por el ID del cliente.
+  Sin filtro devuelve todas las del oferente.
 
 Solo están habilitadas reservas activas en estado `COMPLETED` y pertenecientes a un espacio
 del oferente autenticado. Se permite una calificación activa por reserva, con puntuación de

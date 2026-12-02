@@ -202,8 +202,9 @@ public class ClientRatingController {
             summary = "Listar calificaciones privadas accesibles al dueño",
             description = """
                     Devuelve las calificaciones activas de las reservas de espacios del oferente
-                    autenticado. Se puede filtrar por una reserva. Los administradores pueden
-                    consultar todas las calificaciones o filtrar por reserva.
+                    autenticado. Se puede filtrar por el identificador del cliente calificado.
+                    Los administradores pueden consultar todas las calificaciones o filtrarlas
+                    por cliente.
                     """
     )
     @ApiResponses({
@@ -215,9 +216,9 @@ public class ClientRatingController {
             @ApiResponse(responseCode = "403", description = "El usuario no tiene el rol requerido")
     })
     public ResponseEntity<List<ClientRatingDTO>> findForOwner(
-            @Parameter(description = "Filtra por identificador de reserva; si se omite, lista todas las calificaciones permitidas.",
+            @Parameter(description = "Filtra por identificador del cliente calificado; si se omite, lista todas las calificaciones permitidas.",
                     example = "42")
-            @RequestParam(required = false) Integer idReservation) {
-        return ResponseEntity.ok(clientRatingService.findForOwner(idReservation));
+            @RequestParam(required = false) Integer idClient) {
+        return ResponseEntity.ok(clientRatingService.findForOwner(idClient));
     }
 }

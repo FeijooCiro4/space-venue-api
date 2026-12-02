@@ -113,37 +113,21 @@ public class ClientRatingService {
     }
 
     /**
-     * Lista de calificaciones activas de las reservas del oferente autenticado; los administradores
-     * pueden listar todas o filtrar por una reserva.
+     * Lista calificaciones activas del oferente autenticado y, opcionalmente, las filtra por cliente.
+     * Los administradores pueden consultar todas las calificaciones o filtrar por cliente.
      */
-    public List<ClientRatingDTO> findForOwner(Integer reservationId) {
-        Integer offererId = consumerService.getLoggedConsumerId();
+    public List<ClientRatingDTO> findForOwner(Integer clientId) {
         if (isAdmin()) {
-            if (reservationId == null) {
-                return clientRatingRepository.findAllActive().stream()
-                        .map(this::map)
-                        .toList();
-            }
-            return clientRatingRepository.findActiveForOwner(
-                            findOwnerIdForReservation(reservationId),
-                            reservationId
-                    ).stream()
+            return clientRatingRepository.findActiveForOffererAndClient(null, clientId)
+                    .stream()
                     .map(this::map)
                     .toList();
         }
-        return clientRatingRepository.findActiveForOwner(offererId, reservationId)
+        Integer offererId = consumerService.getLoggedConsumerId();
+        return clientRatingRepository.findActiveForOffererAndClient(offererId, clientId)
                 .stream()
                 .map(this::map)
                 .toList();
-    }
-
-    /**
-     * Obtiene el dueño del espacio de una reserva, usado para aplicar el filtro de administrador.
-     */
-    private Integer findOwnerIdForReservation(Integer reservationId) {
-        Reservation reservation = reservationRepository.findById(reservationId)
-                .orElseThrow(() -> new IdNotFoundException("la reserva", reservationId));
-        return reservation.getSpace().getConsumerOwner().getIdConsumer();
     }
 
     /**
