@@ -195,7 +195,7 @@ public class ClientRatingController {
 
 
     ///----------------------------------------------------------------------------------------------------------------------------------------------------------
-    @GetMapping("/owner/client-ratings")
+    @GetMapping("/{idClient}/ratings")
     @PreAuthorize("hasAnyRole('OFFERER', 'ADMIN')")
     @SecurityRequirement(name = "bearerAuth")
     @Operation(
@@ -216,9 +216,8 @@ public class ClientRatingController {
             @ApiResponse(responseCode = "403", description = "El usuario no tiene el rol requerido")
     })
     public ResponseEntity<List<ClientRatingDTO>> findForOwner(
-            @Parameter(description = "Filtra por identificador del cliente calificado; si se omite, lista todas las calificaciones permitidas.",
-                    example = "42")
-            @RequestParam(required = false) Integer idClient) {
+            @Parameter(description = "Identificador del cliente cuyas calificaciones se consultan.", example = "42")
+            @PathVariable Integer idClient) {
         return ResponseEntity.ok(clientRatingService.findForOwner(idClient));
     }
 }
