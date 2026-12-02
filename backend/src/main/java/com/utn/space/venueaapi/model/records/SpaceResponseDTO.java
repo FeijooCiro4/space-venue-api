@@ -4,6 +4,7 @@ import com.utn.space.venueaapi.model.ESpaceDeactivationReason;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 
 
@@ -11,6 +12,7 @@ public record SpaceResponseDTO(
         Integer idSpace, PublicOwner consumerOwner, PublicLocation location, Integer floor,
         String nameSpace, String description,
         BigDecimal basePrice, LocalDate publicationDate, Integer bufferTime,
+        Integer minReservationHours, Integer maxReservationHours, LocalTime openingTime, LocalTime closingTime,
         Double rating, Integer commentCount,
         Boolean isActive, Boolean deletedByOwner, ESpaceDeactivationReason deactivationReason,
         // false si el dueño está dado de baja o ya no es oferente: el espacio queda oculto aunque isActive sea true

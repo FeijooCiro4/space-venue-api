@@ -10,6 +10,7 @@ import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 
 @AllArgsConstructor
@@ -49,6 +50,18 @@ public class Space {
 
     @Column(name = "buffer_time")
     private Integer bufferTime;
+
+    @Column(name = "min_reservation_hours", nullable = true)
+    private Integer minReservationHours;
+
+    @Column(name = "max_reservation_hours", nullable = true)
+    private Integer maxReservationHours;
+
+    @Column(name = "opening_time", nullable = true)
+    private LocalTime openingTime;
+
+    @Column(name = "closing_time", nullable = true)
+    private LocalTime closingTime;
 
     private double rating;
 

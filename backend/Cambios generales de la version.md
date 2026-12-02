@@ -108,7 +108,13 @@ y reservas siguen asociadas. `idSpace` e `idConsumerOwner` pueden omitirse en ed
 incluyen, deben coincidir con los almacenados. Ninguna de estas rutas transfiere la propiedad.
 `active`, `publicationDate` y `services` no reemplazan los valores almacenados durante la edición.
 Para modificar el catálogo se usan las rutas de `/api/services`; consultar sus rutas exactas en
-la documentación de la API. No se introduce un cambio de esquema ni una migración de base de datos.
+la documentación de la API. No se agregan migraciones; Hibernate actualiza el esquema con
+`ddl-auto=update`.
+
+Cada espacio puede definir duración mínima y máxima de reserva (en horas) y un horario diario
+de apertura y cierre. Cada regla es opcional; al editar, enviar `null` elimina cada límite de
+duración y enviar ambos horarios como `null` elimina el rango diario. Las reservas deben respetar
+ambas reglas de forma independiente.
 
 ## Política de cancelación y reembolsos
 
