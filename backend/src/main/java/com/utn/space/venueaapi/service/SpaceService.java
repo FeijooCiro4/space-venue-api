@@ -19,6 +19,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.LocalTime;
 import java.util.List;
 import java.util.Objects;
 
@@ -26,6 +28,7 @@ import java.util.Objects;
 public class SpaceService {
     private static final double LOCATION_CONFLICT_RADIUS_METERS = 10;
     private static final double EARTH_RADIUS_METERS = 6_371_000;
+    private static final int MAX_RESERVATION_HOURS = 23;
 
     @Autowired
     private EntityManager entityManager;
@@ -100,6 +103,8 @@ public class SpaceService {
 
     @Transactional(rollbackFor = Exception.class)
     public void insertSpace(SpaceDTO spaceDTO){
+        validateReservationSettings(spaceDTO.minReservationHours(), spaceDTO.maxReservationHours(),
+                spaceDTO.openingTime(), spaceDTO.closingTime());
         if(spaceDTO.nameSpace().isBlank()){
             throw new InvalidDataException("Por favor ingrese un nombre para su espacio.");
         }
@@ -127,6 +132,10 @@ public class SpaceService {
         spaceToInsert.setBasePrice(spaceDTO.basePrice());
         spaceToInsert.setPublicationDate(spaceDTO.publicationDate());
         spaceToInsert.setBufferTime(spaceDTO.bufferTime());
+        spaceToInsert.setMinReservationHours(spaceDTO.minReservationHours());
+        spaceToInsert.setMaxReservationHours(spaceDTO.maxReservationHours());
+        spaceToInsert.setOpeningTime(spaceDTO.openingTime());
+        spaceToInsert.setClosingTime(spaceDTO.closingTime());
         spaceToInsert.setIsActive(true);
 
         spaceRepository.save(spaceToInsert);
@@ -140,6 +149,8 @@ public class SpaceService {
     }
 
     private void applyEditableDetails(Space space, SpaceDTO dto) {
+        validateReservationSettings(dto.minReservationHours(), dto.maxReservationHours(),
+                dto.openingTime(), dto.closingTime());
         if (dto.idSpace() != null && !Objects.equals(dto.idSpace(), space.getIdSpace())) {
             throw new InvalidDataException("El ID del cuerpo no coincide con el espacio a modificar.");
         }
@@ -165,8 +176,39 @@ public class SpaceService {
         space.setDescription(dto.description());
         space.setBasePrice(dto.basePrice());
         space.setBufferTime(dto.bufferTime());
+        space.setMinReservationHours(dto.minReservationHours());
+        space.setMaxReservationHours(dto.maxReservationHours());
+        space.setOpeningTime(dto.openingTime());
+        space.setClosingTime(dto.closingTime());
         space.setLocation(location);
         // Conservar propietario, actividad, publicación y catálogo. Los servicios tienen sus propias rutas.
+    }
+
+    private void validateReservationSettings(Integer minHours, Integer maxHours,
+                                             LocalTime opening, LocalTime closing) {
+        if (minHours != null && minHours < 1) {
+            throw new InvalidDataException("La duración mínima de reserva debe ser de al menos 1 hora.");
+        }
+        if (maxHours != null && maxHours < 1) {
+            throw new InvalidDataException("La duración máxima de reserva debe ser de al menos 1 hora.");
+        }
+        if (maxHours != null && maxHours > MAX_RESERVATION_HOURS) {
+            throw new InvalidDataException("La duración máxima de reserva no puede superar las "
+                    + MAX_RESERVATION_HOURS + " horas.");
+        }
+        if (minHours != null && maxHours != null && minHours > maxHours) {
+            throw new InvalidDataException("La duración mínima no puede ser mayor que la duración máxima.");
+        }
+        if ((opening == null) != (closing == null)) {
+            throw new InvalidDataException("Indique el horario de apertura y de cierre, o ninguno de los dos.");
+        }
+        if (opening != null && !opening.isBefore(closing)) {
+            throw new InvalidDataException("El horario de apertura debe ser anterior al de cierre.");
+        }
+        if (opening != null && minHours != null
+                && Duration.between(opening, closing).toMinutes() < minHours * 60L) {
+            throw new InvalidDataException("El horario disponible es más corto que la duración mínima de reserva.");
+        }
     }
 
     //Se llama antes de agregar, modificar o borrar imágenes o servicios de un espacio.
@@ -420,12 +462,18 @@ public class SpaceService {
 
     @Transactional
     public Space insertOwnedSpace(SpaceDTO spaceDTO) {
+        validateReservationSettings(spaceDTO.minReservationHours(), spaceDTO.maxReservationHours(),
+                spaceDTO.openingTime(), spaceDTO.closingTime());
         Space space = new Space();
 
         space.setNameSpace(spaceDTO.nameSpace());
         space.setDescription(spaceDTO.description());
         space.setBasePrice(spaceDTO.basePrice());
         space.setBufferTime(spaceDTO.bufferTime());
+        space.setMinReservationHours(spaceDTO.minReservationHours());
+        space.setMaxReservationHours(spaceDTO.maxReservationHours());
+        space.setOpeningTime(spaceDTO.openingTime());
+        space.setClosingTime(spaceDTO.closingTime());
         space.setIsActive(false); // Los espacios insertados por el dueño pasan a inactivos hasta que el admin los apruebe
         space.setDeactivationReason(ESpaceDeactivationReason.PENDING_APPROVAL);
 

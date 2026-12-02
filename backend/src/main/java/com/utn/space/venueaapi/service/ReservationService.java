@@ -23,6 +23,7 @@ import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
@@ -113,6 +114,7 @@ public class ReservationService {
 
     // Rango máximo que se puede pedir de una vez (una grilla mensual son 42 días).
     private static final long CALENDAR_MAX_DAYS = 62;
+    private static final DateTimeFormatter RESERVATION_TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm");
 
     /**
      * Reservas de un espacio entre dos fechas (ambas inclusive), para el calendario.
@@ -193,6 +195,29 @@ public class ReservationService {
         }
     }
 
+    private void validateReservationRules(Space space, LocalDateTime from, LocalDateTime until) {
+        long minutes = Duration.between(from, until).toMinutes();
+        Integer minHours = space.getMinReservationHours();
+        Integer maxHours = space.getMaxReservationHours();
+        if (minHours != null && minutes < minHours * 60L) {
+            throw new InvalidReservationException(
+                    "La reserva debe durar al menos " + minHours + " horas en este espacio.");
+        }
+        if (maxHours != null && minutes > maxHours * 60L) {
+            throw new InvalidReservationException(
+                    "La reserva no puede durar más de " + maxHours + " horas en este espacio.");
+        }
+
+        if (space.getOpeningTime() != null && space.getClosingTime() != null
+                && (!from.toLocalDate().equals(until.toLocalDate())
+                || from.toLocalTime().isBefore(space.getOpeningTime())
+                || until.toLocalTime().isAfter(space.getClosingTime()))) {
+            throw new InvalidReservationException("Este espacio solo se puede reservar entre las "
+                    + space.getOpeningTime().format(RESERVATION_TIME_FORMATTER) + " y las "
+                    + space.getClosingTime().format(RESERVATION_TIME_FORMATTER) + ".");
+        }
+    }
+
     private void applyDetails(Reservation reservation, ReservationDTO dto, Space space) {
         List<ServiceSelected> selected = new ArrayList<>();
         BigDecimal extras = BigDecimal.ZERO;
@@ -240,6 +265,7 @@ public class ReservationService {
         Space space = spaceService.findByIdForUpdate(dto.idSpace());
         Consumer client = consumerService.findById(consumerService.getLoggedConsumerId());
         validateBooking(client, space, dto.fromDate(), dto.untilDate(), null);
+        validateReservationRules(space, dto.fromDate(), dto.untilDate());
         // El servidor decide identidad, estado y actividad, incluso si el DTO trae esos campos.
         Reservation reservation = new Reservation();
         reservation.setConsumer(client);
@@ -276,6 +302,7 @@ public class ReservationService {
         Space target = spaceService.findByIdForUpdate(Math.max(oldSpaceId, dto.idSpace()));
         if (!target.getIdSpace().equals(dto.idSpace())) target = spaceService.findById(dto.idSpace());
         validateBooking(reservation.getConsumer(), target, dto.fromDate(), dto.untilDate(), reservation.getId());
+        validateReservationRules(target, dto.fromDate(), dto.untilDate());
         applyDetails(reservation, dto, target);
         return reservationRepository.save(reservation);
     }
@@ -304,6 +331,7 @@ public class ReservationService {
                 reservation.getId());
         return reservationRepository.save(reservation);
     }
+
 
     // Hasta cuándo puede pagar el cliente si el dueño acepta ahora
     static LocalDateTime paymentDeadline(LocalDateTime now, LocalDateTime fromDate) {
