@@ -17,7 +17,7 @@ public record ClientRatingDTO(
         @Null(groups = Create.class, message = "El identificador no debe enviarse al crear una calificación")
         @NotNull(groups = Update.class, message = "El identificador de la calificación es obligatorio al actualizar")
         @Schema(description = "Identificador de la calificación")
-        Integer id,
+        Integer idClientRating,
 
         @Positive(groups = {Create.class, Update.class}, message = "El identificador de la reserva debe ser positivo")
         @Schema(description = "Identificador de la reserva")

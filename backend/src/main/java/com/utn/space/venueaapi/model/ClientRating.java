@@ -23,7 +23,7 @@ public class ClientRating {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "id_client_rating")
-    private Integer id;
+    private Integer idClientRating;
 
     ///-----------------------------------------Links con otras entidades---------------------------------------
     @OneToOne(fetch = FetchType.LAZY)

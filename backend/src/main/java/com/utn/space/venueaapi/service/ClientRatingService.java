@@ -73,7 +73,7 @@ public class ClientRatingService {
         validateSubmittedReservationId(reservationId, dto.idReservation());
         ClientRating rating = clientRatingRepository.findByReservation_IdAndIsActiveTrue(reservationId)
                 .orElseThrow(() -> new IdNotFoundException("la calificación privada", reservationId));
-        if (!Objects.equals(dto.id(), rating.getId())) {
+        if (!Objects.equals(dto.idClientRating(), rating.getIdClientRating())) {
             throw new InvalidDataException("El identificador no corresponde a la calificación de esta reserva.");
         }
         validateRatingAccess(rating);
@@ -242,7 +242,7 @@ public class ClientRatingService {
         }
 
         return new ClientRatingDTO(
-                rating.getId(),
+                rating.getIdClientRating(),
                 rating.getReservation().getId(),
                 client.getIdConsumer(),
                 clientName,
