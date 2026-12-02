@@ -332,6 +332,7 @@ public class ReservationService {
         return reservationRepository.save(reservation);
     }
 
+
     // Hasta cuándo puede pagar el cliente si el dueño acepta ahora
     static LocalDateTime paymentDeadline(LocalDateTime now, LocalDateTime fromDate) {
         LocalDateTime byWindow = now.plus(PAYMENT_WINDOW);
