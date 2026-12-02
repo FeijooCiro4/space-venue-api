@@ -26,7 +26,7 @@ public class AccountClosureService {
     private final ReservationRepository reservationRepository;
     private final ReservationClosureService reservationClosureService;
 
-    private static final List<ReservationStatus> CANCELABLES = List.of(ReservationStatus.TENTATIVE, ReservationStatus.CONFIRMED);
+    private static final List<ReservationStatus> CANCELABLES = List.of(ReservationStatus.TENTATIVE, ReservationStatus.PENDING_PAYMENT, ReservationStatus.CONFIRMED);
 
     // Baja hecha por un admin (DELETE /usuarios/{id} y PUT /usuarios/{id}/status?active=false)
     @Transactional

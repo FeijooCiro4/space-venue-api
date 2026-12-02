@@ -33,7 +33,7 @@ public class ReservationClosureService {
     private final CancellationRefundService cancellationRefundService;
 
     // Estados que todavía no empezaron y se pueden cancelar
-    private static final List<ReservationStatus> CANCELABLES = List.of(ReservationStatus.TENTATIVE, ReservationStatus.CONFIRMED);
+    private static final List<ReservationStatus> CANCELABLES = List.of(ReservationStatus.TENTATIVE, ReservationStatus.PENDING_PAYMENT, ReservationStatus.CONFIRMED);
 
     // Verifica que se puedan cerrar las reservas del espacio sin cambiar nada.
     // Lanza InvalidReservationException si hay una reserva en curso
@@ -47,9 +47,9 @@ public class ReservationClosureService {
         }
     }
 
-    // Cancela las reservas TENTATIVE y CONFIRMED del espacio y avisa a cada cliente.
+    // Cancela las reservas TENTATIVE, PENDING_PAYMENT y CONFIRMED del espacio y avisa a cada cliente.
     // Se aplica la política de cancelación: las pagadas quedan con el reembolso calculado y refundPending = true
-    // (el reembolso no se hace automáticamente todavía).
+    // (el reembolso en Mercado Pago se pide al confirmar la transacción, ver RefundService).
     // Las COMPLETED, CANCELLED y REJECTED no se tocan. Si hay alguna en curso no cambia nada.
     // Debe llamarse dentro de la transacción de la baja, así si algo falla no queda nada a medias.
     // Devuelve cuántas reservas canceló

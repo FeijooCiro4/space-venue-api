@@ -47,6 +47,15 @@ public class Reservation {
     // Por ahora el reembolso NO se hace automáticamente: este flag marca las reservas que quedan pendientes de reintegro
     private Boolean refundPending = false;
 
+    // Hasta cuándo puede pagar el cliente una reserva PENDING_PAYMENT (hora argentina). null en los demás estados
+    @Column(name = "payment_deadline")
+    private LocalDateTime paymentDeadline;
+
+    // Última orden de Mercado Pago creada para pagar la reserva: permite consultar el pago al volver del checkout,
+    // aunque el aviso (webhook) todavía no haya llegado
+    @Column(name = "mp_order_id", length = 64)
+    private String mpOrderId;
+
     @Column(name = "created_at")
     private LocalDateTime createdAt;
 

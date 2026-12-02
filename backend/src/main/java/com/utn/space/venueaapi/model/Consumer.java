@@ -36,4 +36,9 @@ public class Consumer {
     @JsonIgnore
     private LocalDateTime offererRequestedAt;
 
+    // true si conectó su cuenta de Mercado Pago (tabla mp_accounts). Se calcula al leer, no es una columna.
+    // Sin cuenta conectada sus espacios no se muestran ni se pueden reservar (ver Space.isOwnerPaymentReady)
+    @org.hibernate.annotations.Formula("(select count(*) > 0 from mp_accounts a where a.idConsumer = idConsumer)")
+    private Boolean mpConnected;
+
 }

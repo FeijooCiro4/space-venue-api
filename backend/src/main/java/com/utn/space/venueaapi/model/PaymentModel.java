@@ -19,7 +19,8 @@ public class PaymentModel {
     @Column(name = "id_payment")
     private Long idPayment; // ID provisto directamente por Mercado Pago
 
-    @OneToOne(fetch = FetchType.LAZY)
+    // Una reserva puede tener varios intentos de pago (por ejemplo uno rechazado y después uno aprobado)
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "id_reservation", nullable = false)
     private Reservation reservation;
 
@@ -47,8 +48,20 @@ public class PaymentModel {
     @Column(name = "net_received_amount", precision = 10, scale = 2)
     private BigDecimal netReceivedAmount;
 
+    // Comisión de la plataforma cobrada en este pago (marketplace_fee)
+    @Column(name = "marketplace_fee", precision = 10, scale = 2)
+    private BigDecimal marketplaceFee;
+
     @Column(name = "external_reference", length = 100)
     private String externalReference;
+
+    // Orden (ORD...) y transacción (PAY...) de la API de Orders a la que pertenece el pago: hacen falta para reembolsarlo.
+    // null en los pagos hechos con Preferences, antes de pasar a Orders
+    @Column(name = "mp_order_id", length = 64)
+    private String mpOrderId;
+
+    @Column(name = "mp_transaction_id", length = 64)
+    private String mpTransactionId;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;

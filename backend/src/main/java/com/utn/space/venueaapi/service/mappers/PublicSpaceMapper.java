@@ -23,7 +23,7 @@ public final class PublicSpaceMapper {
                 space.getRating(), space.getCommentCount() == null ? 0 : space.getCommentCount(),
                 space.getIsActive(), isDeletedByOwner(space),
                 deactivationReason(space),
-                space.isOwnerAvailable(),
+                space.isOwnerPaymentReady(),
                 space.getServices() == null ? List.of() : space.getServices().stream()
                         .map(item -> new SpaceResponseDTO.PublicService(item.getId(), item.getDescription(), item.getPrice(), item.getIsActive(), item.getMaxQuantity()))
                         .toList());
