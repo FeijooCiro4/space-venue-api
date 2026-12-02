@@ -172,7 +172,7 @@ public class ClientRatingController {
 
 
     ///-----------------------------------------------------------------------------------------------------------------------------------------------------------
-    @DeleteMapping("/{idReservation}/client-rating")
+    @DeleteMapping("/client-ratings/{idClientRating}")
     @PreAuthorize("hasAnyRole('OFFERER', 'ADMIN')")
     @SecurityRequirement(name = "bearerAuth")
     @Operation(
@@ -187,9 +187,9 @@ public class ClientRatingController {
             @ApiResponse(responseCode = "404", description = "No se encontró la reserva o su calificación")
     })
     public ResponseEntity<MessageResponseDTO> delete(
-            @Parameter(description = "Identificador de la reserva", example = "42")
-            @PathVariable Integer idReservation) {
-        clientRatingService.delete(idReservation);
+            @Parameter(description = "Identificador de la calificación privada", example = "8")
+            @PathVariable Integer idClientRating) {
+        clientRatingService.delete(idClientRating);
         return ResponseEntity.ok(new MessageResponseDTO("Calificación privada eliminada."));
     }
 

@@ -11,6 +11,8 @@ import java.util.Optional;
 
 @Repository
 public interface ClientRatingRepository extends JpaRepository<ClientRating, Integer> {
+    Optional<ClientRating> findByIdClientRatingAndIsActiveTrue(Integer idClientRating);
+
     Optional<ClientRating> findByReservation_IdAndIsActiveTrue(Integer reservationId);
 
     boolean existsByReservation_IdAndIsActiveTrue(Integer reservationId);

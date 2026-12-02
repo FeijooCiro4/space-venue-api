@@ -89,10 +89,10 @@ public class ClientRatingService {
      * Desactiva la calificación sin eliminar el registro, conservando su historial.
      */
     @Transactional
-    public void delete(Integer reservationId) {
-        validateReservationForRating(reservationId);
-        ClientRating rating = clientRatingRepository.findByReservation_IdAndIsActiveTrue(reservationId)
-                .orElseThrow(() -> new IdNotFoundException("la calificación privada", reservationId));
+    public void delete(Integer idClientRating) {
+        ClientRating rating = clientRatingRepository.findByIdClientRatingAndIsActiveTrue(idClientRating)
+                .orElseThrow(() -> new IdNotFoundException("la calificación privada", idClientRating));
+        validateReservationForRating(rating.getReservation().getId());
         validateRatingAccess(rating);
         rating.setIsActive(false);
         rating.setUpdatedAt(LocalDateTime.now());
