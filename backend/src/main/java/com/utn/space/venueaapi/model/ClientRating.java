@@ -48,7 +48,7 @@ public class ClientRating {
     @Column(name = "private_comment", length = 500)
     private String privateComment;
 
-    @Column(name = "created_at", nullable = false)
+    @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
 
     @Column(name = "updated_at", nullable = false)
@@ -57,4 +57,15 @@ public class ClientRating {
     @Column(name = "is_active", nullable = false)
     private Boolean isActive = true;
 
+    @PrePersist
+    protected void onCreate() {
+        LocalDateTime now = LocalDateTime.now();
+        this.createdAt = now;
+        this.updatedAt = now;
+    }
+
+    @PreUpdate
+    protected void onUpdate() {
+        this.updatedAt = LocalDateTime.now();
+    }
 }

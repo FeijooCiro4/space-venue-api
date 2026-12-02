@@ -16,7 +16,6 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Objects;
 
@@ -49,7 +48,6 @@ public class ClientRatingService {
 
         validateScore(dto.score());
         Integer offererId = consumerService.getLoggedConsumerId();
-        LocalDateTime now = LocalDateTime.now();
 
         ClientRating rating = new ClientRating();
         rating.setReservation(reservation);
@@ -57,8 +55,6 @@ public class ClientRatingService {
         rating.setOfferer(consumerService.findById(offererId));
         rating.setScore(dto.score());
         rating.setPrivateComment(normalizeComment(dto.privateComment()));
-        rating.setCreatedAt(now);
-        rating.setUpdatedAt(now);
         rating.setIsActive(true);
 
         return map(clientRatingRepository.save(rating));
@@ -81,7 +77,6 @@ public class ClientRatingService {
 
         rating.setScore(dto.score());
         rating.setPrivateComment(normalizeComment(dto.privateComment()));
-        rating.setUpdatedAt(LocalDateTime.now());
         return map(clientRatingRepository.save(rating));
     }
 
@@ -95,7 +90,6 @@ public class ClientRatingService {
         validateReservationForRating(rating.getReservation().getId());
         validateRatingAccess(rating);
         rating.setIsActive(false);
-        rating.setUpdatedAt(LocalDateTime.now());
         clientRatingRepository.save(rating);
     }
 
