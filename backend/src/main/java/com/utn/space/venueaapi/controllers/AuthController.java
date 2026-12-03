@@ -3,12 +3,15 @@ package com.utn.space.venueaapi.controllers;
 import com.mercadopago.net.HttpStatus;
 import com.utn.space.venueaapi.model.Consumer;
 import com.utn.space.venueaapi.model.ENotificationType;
+import com.utn.space.venueaapi.model.ERoles;
 import com.utn.space.venueaapi.model.records.ErrorResponseDTO;
+import com.utn.space.venueaapi.model.records.EmailVerificationRequestDTO;
 import com.utn.space.venueaapi.model.records.LoginRequestDTO;
 import com.utn.space.venueaapi.model.records.LoginResponseDTO;
 import com.utn.space.venueaapi.model.records.MessageResponseDTO;
 import com.utn.space.venueaapi.security.JwtUtil;
 import com.utn.space.venueaapi.service.ConsumerService;
+import com.utn.space.venueaapi.service.EmailVerificationService;
 import com.utn.space.venueaapi.service.NotificationService;
 import com.utn.space.venueaapi.service.RegistrationService;
 import com.utn.space.venueaapi.service.TokenBlacklistService;
@@ -44,6 +47,7 @@ public class AuthController {
     private final RegistrationService registrationService;
     private final ConsumerService consumerService;
     private final NotificationService notificationService;
+    private final EmailVerificationService emailVerificationService;
 
     @Autowired
     private TokenBlacklistService blacklistService;
@@ -124,10 +128,10 @@ public class AuthController {
     @PostMapping("/register")
     @Operation(
             summary = "Registra un usuario y su perfil",
-            description = "Registra nombre, apellido, email, teléfono, usuario y contraseña."
+            description = "Registra nombre, apellido, email, teléfono, usuario y contraseña. La cuenta se activa al verificar el correo."
     )
     @ApiResponses({
-            @ApiResponse(responseCode = "201", description = "Usuario y perfil registrados",
+            @ApiResponse(responseCode = "201", description = "Registro recibido; requiere verificar el correo",
                     content = @Content(schema = @Schema(implementation = MessageResponseDTO.class))),
             @ApiResponse(responseCode = "400", description = "Datos inválidos",
                     content = @Content(schema = @Schema(implementation = ErrorResponseDTO.class))),
@@ -136,27 +140,14 @@ public class AuthController {
     })
     public ResponseEntity<MessageResponseDTO> register(@Valid @RequestBody com.utn.space.venueaapi.model.records.RegistroDTO dto) {
 
-        registrationService.register(dto);
+        Consumer consumer = registrationService.register(dto);
+        emailVerificationService.sendVerificationEmail(consumer);
         // La notificación de bienvenida no debe hacer fallar el registro:
         // el usuario ya quedó guardado en la transacción de registrationService.register().
         try {
-            Consumer consumer = consumerService.findByCredentialsUsername(dto.username());
             notificationService.createNotification(
                     consumer,
-                    """ 
-                     ¡Bienvenido a Space&Venue!
-                     Gracias por sumarte a Space&Venue, la plataforma para encontrar y publicar espacios para eventos, reuniones y producciones. Tu cuenta ya está lista para usarse.
-                     Acá podés:
-                     -Explorar la lista de espacios disponibles y ordenarlos por nombre o por precio para encontrar el que mejor se adapte a lo que buscás.
-                     -Publicar tu propio espacio desde “Crear un espacio”: cargá su nombre, descripción, precio base, tiempo de receso entre reservas y ubicación.
-                     -Gestionar lo que publicaste desde “Mis espacios”.
-                     -Mantener tus datos al día desde “Mi perfil”.
-                     
-                     Cada novedad importante te va a llegar como una notificación en esta misma sección, así que fijate de vez en cuando en el ícono del sobre de la barra superior.
-                     Si tenés dudas o algo no funciona como esperabas, escribinos. Estamos para ayudarte.
-                     ¡Que disfrutes la experiencia!
-        
-                    -El equipo de Space&Venue""",
+                    welcomeMessage(consumer.getCredentials().getRol()),
                     ENotificationType.WELCOME,
                     null
             );
@@ -164,6 +155,70 @@ public class AuthController {
             log.error("No se pudo crear la notificación de bienvenida para '{}'", dto.username(), e);
         }
 
-        return ResponseEntity.status(HttpStatus.CREATED).body(new MessageResponseDTO("Usuario y perfil registrados con éxito"));
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(new MessageResponseDTO("Registro recibido. Revisá tu correo para verificar y activar la cuenta."));
+    }
+
+    private String welcomeMessage(ERoles role) {
+        String roleCapabilities = switch (role) {
+            case ROLE_CLIENT -> """
+                    Con tu rol de cliente podés:
+                    - Explorar los espacios publicados, consultar sus detalles y disponibilidad, y usar los filtros de búsqueda.
+                    - Solicitar reservas, seguir su estado y gestionar tus reservas desde tu cuenta.
+                    - Completar el pago de una reserva y consultar su estado.
+                    - Dejar comentarios y calificaciones sobre espacios según las condiciones de la plataforma.
+                    - Solicitar el rol de oferente si también querés publicar y administrar espacios.
+                    """;
+            case ROLE_OFFERER -> """
+                    Con tu rol de oferente podés:
+                    - Publicar y administrar tus espacios, incluyendo sus imágenes, servicios y disponibilidad.
+                    - Consultar las reservas de tus espacios y gestionar su ciclo, por ejemplo confirmarlas, rechazarlas o completarlas.
+                    - Conectar tu cuenta de Mercado Pago para habilitar la recepción de pagos por tus reservas.
+                    - Usar las funciones de cliente: explorar espacios, reservar y gestionar tus propias reservas.
+                    """;
+            case ROLE_ADMIN -> """
+                    Con tu rol de administrador podés:
+                    - Administrar usuarios, cambiar roles y gestionar el estado de sus cuentas.
+                    - Revisar y gestionar los espacios publicados en la plataforma.
+                    - Consultar y moderar comentarios.
+                    - Consultar las reservas y las notificaciones de la plataforma.
+                    """;
+        };
+
+        return """
+                ¡Bienvenido a Space&Venue!
+
+                Gracias por sumarte. Para activar tu cuenta, primero verificá tu dirección de correo electrónico. Una vez activada, vas a poder:
+
+                %s
+                Las notificaciones también aparecen en tu cuenta. Si tenés dudas o algo no funciona como esperabas, escribinos.
+
+                ¡Que disfrutes la experiencia!
+                El equipo de Space&Venue
+                """.formatted(roleCapabilities);
+    }
+
+    @PostMapping("/verify-email")
+    @Operation(
+            summary = "Verifica el correo electrónico y activa la cuenta.",
+            description = "Recibe el token en el cuerpo JSON. Vence a las 24 horas y solo puede utilizarse una vez."
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Correo verificado"),
+            @ApiResponse(responseCode = "400", description = "Token inválido, vencido o ya utilizado")
+    })
+    public ResponseEntity<MessageResponseDTO> verifyEmail(
+            @Valid @RequestBody EmailVerificationRequestDTO request) {
+        emailVerificationService.verify(request.token());
+        return ResponseEntity.ok(new MessageResponseDTO("Correo verificado. Ya podés iniciar sesión."));
+    }
+
+    @PostMapping("/resend-verification")
+    @Operation(
+            summary = "Solicita el reenvío del enlace de verificación.",
+            description = "Recibe el email como parámetro y responde de forma genérica para no revelar si existe una cuenta."
+    )
+    public ResponseEntity<MessageResponseDTO> resendVerification(@RequestParam String email) {
+        return ResponseEntity.ok(new MessageResponseDTO(emailVerificationService.resend(email)));
     }
 }

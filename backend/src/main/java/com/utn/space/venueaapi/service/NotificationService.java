@@ -8,7 +8,10 @@ import com.utn.space.venueaapi.model.ERoles;
 import com.utn.space.venueaapi.model.Notification;
 import com.utn.space.venueaapi.repository.ConsumerRepository;
 import com.utn.space.venueaapi.repository.NotificationRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.mail.MailException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,6 +21,8 @@ import java.util.List;
 
 @Service
 public class NotificationService {
+    private static final Logger log = LoggerFactory.getLogger(NotificationService.class);
+
     @Autowired
     private NotificationRepository notificationRepository;
     @Autowired
@@ -26,6 +31,8 @@ public class NotificationService {
     private ConsumerRepository consumerRepository;
     @Autowired
     private NotificationStreamService notificationStreamService;
+    @Autowired
+    private MailService mailService;
 
     //Tiempo mínimo entre dos solicitudes para ser oferente del mismo usuario
     private static final long HORAS_ENTRE_SOLICITUDES_OFERENTE = 24;
@@ -111,6 +118,15 @@ public class NotificationService {
         notification.setIsSeen(false);
         Notification saved = notificationRepository.save(notification);
         notificationStreamService.publishNewNotification(saved);
+        try {
+            mailService.send(
+                    saved.getConsumer().getEmail(),
+                    "Nueva notificación de Space&Venue",
+                    saved.getMessage()
+            );
+        } catch (MailException e) {
+            log.error("No se pudo enviar por correo la notificación {}", saved.getIdNotification(), e);
+        }
         return saved;
     }
 
