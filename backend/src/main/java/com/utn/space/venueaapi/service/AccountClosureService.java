@@ -57,6 +57,10 @@ public class AccountClosureService {
         Consumer consumer = consumerRepository.findByUsername(username)
                 .orElseThrow(() -> new NameNotFoundException("No se encontró el usuario."));
         Credential credential = requireCredential(consumer);
+        // Un admin no puede darse de baja a sí mismo: la plataforma podría quedarse sin administradores
+        if (credential.getRol() == ERoles.ROLE_ADMIN) {
+            throw new InvalidDataException("Un administrador no puede dar de baja su propia cuenta.");
+        }
         requireNothingInProgress(consumer);
 
         List<Reservation> comoCliente = futureClientReservations(consumer);
