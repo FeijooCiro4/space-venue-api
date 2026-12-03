@@ -84,9 +84,7 @@ public class ClientRatingController {
                                               "clientName": null,
                                               "idOfferer": null,
                                               "score": 5,
-                                              "privateComment": "Cliente puntual y respetuoso",
-                                              "createdAt": null,
-                                              "updatedAt": null
+                                              "privateComment": "Cliente puntual y respetuoso"
                                             }
                                             """
                             )
@@ -137,9 +135,7 @@ public class ClientRatingController {
                                               "clientName": null,
                                               "idOfferer": null,
                                               "score": 4,
-                                              "privateComment": "Cliente colaborador",
-                                              "createdAt": null,
-                                              "updatedAt": null
+                                              "privateComment": "Cliente colaborador"
                                             }
                                             """
                             )
