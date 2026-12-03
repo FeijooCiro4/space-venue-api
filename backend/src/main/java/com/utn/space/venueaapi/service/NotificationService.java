@@ -118,15 +118,17 @@ public class NotificationService {
         notification.setIsSeen(false);
         Notification saved = notificationRepository.save(notification);
         notificationStreamService.publishNewNotification(saved);
-        try {
-            mailService.send(
-                    saved.getConsumer().getEmail(),
-                    "Nueva notificación de Space&Venue",
-                    saved.getMessage()
-            );
-        } catch (MailException e) {
-            log.error("No se pudo enviar por correo la notificación {}", saved.getIdNotification(), e);
-        }
+        // El mail sale después del commit: si la operación hace rollback no se manda, y la
+        // conexión al servidor de mail no deja la transacción (y la conexión a la BDD) abierta
+        String email = saved.getConsumer().getEmail();
+        Integer idNotification = saved.getIdNotification();
+        AfterCommit.run(() -> {
+            try {
+                mailService.send(email, "Nueva notificación de Space&Venue", message);
+            } catch (MailException e) {
+                log.error("No se pudo enviar por correo la notificación {}", idNotification, e);
+            }
+        });
         return saved;
     }
 

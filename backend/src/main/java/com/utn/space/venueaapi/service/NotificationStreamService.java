@@ -42,18 +42,26 @@ public class NotificationStreamService {
         return emitter;
     }
 
+    // Los avisos se mandan recién cuando la transacción que guardó la notificación hace commit.
+    // Si se mandaran antes, el front podría pedir las notificaciones (o recibir el contador)
+    // sin ver todavía la nueva, y si la transacción hace rollback avisaríamos algo que no existe.
     public void publishNewNotification(Notification notification) {
         Integer consumerId = notification.getConsumer().getIdConsumer();
-        long count = notificationRepository.countByConsumer_IdConsumerAndIsSeenFalse(consumerId);
-        publish(consumerId, "notification", Map.of(
-                "count", count,
-                "notification", toStreamDto(notification)
-        ));
+        Map<String, Object> dto = toStreamDto(notification);
+        AfterCommit.run(() -> {
+            long count = notificationRepository.countByConsumer_IdConsumerAndIsSeenFalse(consumerId);
+            publish(consumerId, "notification", Map.of(
+                    "count", count,
+                    "notification", dto
+            ));
+        });
     }
 
     public void publishUnreadCount(Integer consumerId) {
-        long count = notificationRepository.countByConsumer_IdConsumerAndIsSeenFalse(consumerId);
-        publish(consumerId, "unread-count", Map.of("count", count));
+        AfterCommit.run(() -> {
+            long count = notificationRepository.countByConsumer_IdConsumerAndIsSeenFalse(consumerId);
+            publish(consumerId, "unread-count", Map.of("count", count));
+        });
     }
 
     @Scheduled(fixedRate = 25000)
@@ -101,10 +109,8 @@ public class NotificationStreamService {
     private Map<String, Object> toStreamDto(Notification notification) {
         Map<String, Object> dto = new HashMap<>();
         dto.put("idNotification", notification.getIdNotification());
-        dto.put("id", notification.getIdNotification());
         dto.put("message", notification.getMessage());
         dto.put("isSeen", notification.getIsSeen());
-        dto.put("seen", notification.getIsSeen());
         dto.put("createdAt", notification.getCreatedAt() == null
                 ? null
                 : notification.getCreatedAt().atOffset(ZoneOffset.UTC).toInstant().toEpochMilli());
