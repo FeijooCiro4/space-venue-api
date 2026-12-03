@@ -27,6 +27,9 @@ public class Credential implements UserDetails {
     @NotNull
     private Boolean isActive = true;
 
+    @Column(name = "email_verified", nullable = false, columnDefinition = "BOOLEAN NOT NULL DEFAULT TRUE")
+    private Boolean emailVerified = true;
+
     // Forzamos a Jackson a que mapee este campo bajo este nombre exacto, vaya a donde vaya
     @JsonProperty(value = "password", access = JsonProperty.Access.WRITE_ONLY)
     @Column(name = "password")
@@ -74,7 +77,7 @@ public class Credential implements UserDetails {
 
     @Override
     public boolean isEnabled() {
-        return this.isActive;
+        return Boolean.TRUE.equals(this.isActive) && Boolean.TRUE.equals(this.emailVerified);
     }
 
 }

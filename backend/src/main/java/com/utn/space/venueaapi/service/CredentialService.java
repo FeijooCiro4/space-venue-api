@@ -36,6 +36,7 @@ public class CredentialService {
         credential.setUsername(username);
         credential.setPassword(passwordEncoder.encode(rawPassword));
         credential.setIsActive(true);
+        credential.setEmailVerified(false);
         credential.setRol(ERoles.ROLE_CLIENT);
         return credential;
     }

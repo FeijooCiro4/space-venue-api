@@ -12,6 +12,7 @@ import jakarta.validation.constraints.Positive;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalTime;
 import java.util.List;
 
 @Schema(description = "DTO de Espacio")
@@ -51,6 +52,20 @@ public record SpaceDTO(
         @Positive(groups = {Create.class, Update.class})
         @Schema(description = "Tiempo de receso entre reservas, en minutos", example = "60")
         Integer bufferTime,
+
+        @Positive(groups = {Create.class, Update.class})
+        @Schema(description = "Duración mínima de la reserva, en horas", example = "2")
+        Integer minReservationHours,
+
+        @Positive(groups = {Create.class, Update.class})
+        @Schema(description = "Duración máxima de la reserva, en horas", example = "12")
+        Integer maxReservationHours,
+
+        @Schema(description = "Horario diario de apertura para reservas", example = "08:00")
+        LocalTime openingTime,
+
+        @Schema(description = "Horario diario de cierre para reservas", example = "20:00")
+        LocalTime closingTime,
 
         @Schema(description = "Actividad. La edición conserva el valor almacenado.")
         Boolean active,

@@ -136,6 +136,10 @@ public class SpaceController {
                                       "basePrice": 25000.00,
                                       "publicationDate": "2026-05-20",
                                       "bufferTime": 60,
+                                      "minReservationHours": 2,
+                                      "maxReservationHours": 12,
+                                      "openingTime": "08:00",
+                                      "closingTime": "20:00",
                                       "active": true,
                                       "services": []
                                     }
@@ -195,6 +199,10 @@ public class SpaceController {
                                       "basePrice": 25000.00,
                                       "publicationDate": null,
                                       "bufferTime": 60,
+                                      "minReservationHours": 2,
+                                      "maxReservationHours": 12,
+                                      "openingTime": "08:00",
+                                      "closingTime": "20:00",
                                       "active": null,
                                       "services": []
                                     }
@@ -236,6 +244,10 @@ public class SpaceController {
                                                       "basePrice": 30000.00,
                                                       "publicationDate": null,
                                                       "bufferTime": 60,
+                                                      "minReservationHours": 2,
+                                                      "maxReservationHours": 12,
+                                                      "openingTime": "08:00",
+                                                      "closingTime": "20:00",
                                                       "active": null,
                                                       "services": null
                                                     }
@@ -276,6 +288,10 @@ public class SpaceController {
                                                       "basePrice": 30000.00,
                                                       "publicationDate": null,
                                                       "bufferTime": 60,
+                                                      "minReservationHours": 2,
+                                                      "maxReservationHours": 12,
+                                                      "openingTime": "08:00",
+                                                      "closingTime": "20:00",
                                                       "active": null,
                                                       "services": null
                                                     }
