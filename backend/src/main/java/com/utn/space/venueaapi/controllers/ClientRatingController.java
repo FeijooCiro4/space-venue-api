@@ -1,0 +1,220 @@
+package com.utn.space.venueaapi.controllers;
+
+import com.utn.space.venueaapi.model.flags.Create;
+import com.utn.space.venueaapi.model.flags.Update;
+import com.utn.space.venueaapi.model.records.ClientRatingDTO;
+import com.utn.space.venueaapi.model.records.MessageResponseDTO;
+import com.utn.space.venueaapi.service.ClientRatingService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.ArraySchema;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.ExampleObject;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.parameters.RequestBody;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.security.SecurityRequirement;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+
+@RestController
+@RequestMapping("/api/reservations")
+@Tag(
+        name = "Calificaciones privadas",
+        description = """
+                Operaciones privadas de calificación de clientes por parte de oferentes.
+                Solo se puede calificar una reserva activa en estado COMPLETED y perteneciente
+                a un espacio del oferente autenticado. La información no es una reseña pública
+                ni modifica la puntuación del espacio.
+                """
+)
+public class ClientRatingController {
+    private final ClientRatingService clientRatingService;
+
+    public ClientRatingController(ClientRatingService clientRatingService) {
+        this.clientRatingService = clientRatingService;
+    }
+
+
+    ///------------------------------------------------------------------------------------------------------------------------/
+    @PostMapping("/{idReservation}/client-rating")
+    @PreAuthorize("hasAnyRole('OFFERER', 'ADMIN')")
+    @SecurityRequirement(name = "bearerAuth")
+    @Operation(
+            summary = "Crear una calificación privada del cliente",
+            description = """
+                    Crea una calificación asociada a la reserva indicada. Solo el dueño del espacio
+                    puede calificar al cliente de una reserva activa COMPLETED, con una calificación
+                    activa por cliente y espacio. Si la anterior fue dada de baja, puede crear otra.
+                    El cliente y el
+                    oferente se obtienen de la reserva y de la sesión autenticada, no del cuerpo.
+                    En el cuerpo solo se utilizan score y privateComment; id debe ser null.
+                    """
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "201", description = "Calificación creada",
+                    content = @Content(schema = @Schema(implementation = ClientRatingDTO.class))),
+            @ApiResponse(responseCode = "400", description = "Datos inválidos, puntuación fuera de rango, reserva no COMPLETED o ya existe una calificación activa para el cliente y espacio"),
+            @ApiResponse(responseCode = "401", description = "Se requiere autenticación"),
+            @ApiResponse(responseCode = "403", description = "El usuario no es oferente o no es dueño del espacio"),
+            @ApiResponse(responseCode = "404", description = "No se encontró la reserva")
+    })
+    public ResponseEntity<ClientRatingDTO> create(
+            @Parameter(description = "Identificador de la reserva completada", example = "42")
+            @PathVariable Integer idReservation,
+            @RequestBody(
+                    description = "Puntuación requerida de 1 a 5 y comentario privado opcional (máximo 500 caracteres).",
+                    required = true,
+                    content = @Content(
+                            schema = @Schema(implementation = ClientRatingDTO.class),
+                            examples = @ExampleObject(
+                                    name = "Calificación privada",
+                                    value = """
+                                            {
+                                              "id": null,
+                                              "idReservation": null,
+                                              "idClient": null,
+                                              "clientName": null,
+                                              "idOfferer": null,
+                                              "score": 5,
+                                              "privateComment": "Cliente puntual y respetuoso"
+                                            }
+                                            """
+                            )
+                    )
+            )
+            @Validated(Create.class) @org.springframework.web.bind.annotation.RequestBody ClientRatingDTO dto) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(clientRatingService.create(idReservation, dto));
+    }
+
+
+    ///--------------------------------------------------------------------------------------------------------------------
+    @PutMapping("/{idReservation}/client-rating")
+    @PreAuthorize("hasAnyRole('OFFERER', 'ADMIN')")
+    @SecurityRequirement(name = "bearerAuth")
+    @Operation(
+            summary = "Actualizar una calificación privada",
+            description = """
+                    Actualiza la puntuación y el comentario privado de una reserva. El campo id
+                    debe contener el identificador de la calificación existente. La ruta identifica
+                    la reserva; el cliente y el oferente no se cambian desde el cuerpo.
+                    """
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Calificación actualizada",
+                    content = @Content(schema = @Schema(implementation = ClientRatingDTO.class))),
+            @ApiResponse(responseCode = "400", description = "Datos inválidos o el ID no coincide con la calificación de la reserva"),
+            @ApiResponse(responseCode = "401", description = "Se requiere autenticación"),
+            @ApiResponse(responseCode = "403", description = "El usuario no es dueño del espacio o autor de la calificación"),
+            @ApiResponse(responseCode = "404", description = "No se encontró la reserva o su calificación"),
+            @ApiResponse(responseCode = "409", description = "Conflicto con un registro existente")
+    })
+    public ResponseEntity<ClientRatingDTO> update(
+            @Parameter(description = "Identificador de la reserva", example = "42")
+            @PathVariable Integer idReservation,
+            @RequestBody(
+                    description = "Envíe el id de la calificación y los nuevos valores de puntuación y comentario.",
+                    required = true,
+                    content = @Content(
+                            schema = @Schema(implementation = ClientRatingDTO.class),
+                            examples = @ExampleObject(
+                                    name = "Actualizar calificación privada",
+                                    value = """
+                                            {
+                                              "id": 8,
+                                              "idReservation": null,
+                                              "idClient": null,
+                                              "clientName": null,
+                                              "idOfferer": null,
+                                              "score": 4,
+                                              "privateComment": "Cliente colaborador"
+                                            }
+                                            """
+                            )
+                    )
+            )
+            @Validated(Update.class) @org.springframework.web.bind.annotation.RequestBody ClientRatingDTO dto) {
+        return ResponseEntity.ok(clientRatingService.update(idReservation, dto));
+    }
+
+
+    ///--------------------------------------------------------------------------------------------------------------------------------------------------------
+    @GetMapping("/{idReservation}/client-rating")
+    @PreAuthorize("hasAnyRole('OFFERER', 'ADMIN')")
+    @SecurityRequirement(name = "bearerAuth")
+    @Operation(
+            summary = "Consultar la calificación privada de una reserva",
+            description = "El dueño del espacio o un administrador puede consultar la calificación. Los clientes no pueden acceder a este recurso."
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Calificación encontrada",
+                    content = @Content(schema = @Schema(implementation = ClientRatingDTO.class))),
+            @ApiResponse(responseCode = "401", description = "Se requiere autenticación"),
+            @ApiResponse(responseCode = "403", description = "El usuario no tiene acceso a la calificación"),
+            @ApiResponse(responseCode = "404", description = "No se encontró la reserva o su calificación")
+    })
+    public ResponseEntity<ClientRatingDTO> findByReservation(
+            @Parameter(description = "Identificador de la reserva", example = "42")
+            @PathVariable Integer idReservation) {
+        return ResponseEntity.ok(clientRatingService.findByReservation(idReservation));
+    }
+
+
+    ///-----------------------------------------------------------------------------------------------------------------------------------------------------------
+    @DeleteMapping("/client-rating/{idClientRating}")
+    @PreAuthorize("hasAnyRole('OFFERER', 'ADMIN')")
+    @SecurityRequirement(name = "bearerAuth")
+    @Operation(
+            summary = "Eliminar una calificación privada",
+            description = "Realiza una baja lógica. Solo el dueño del espacio o un administrador puede eliminarla."
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Calificación desactivada",
+                    content = @Content(schema = @Schema(implementation = MessageResponseDTO.class))),
+            @ApiResponse(responseCode = "401", description = "Se requiere autenticación"),
+            @ApiResponse(responseCode = "403", description = "El usuario no tiene permiso para eliminar la calificación"),
+            @ApiResponse(responseCode = "404", description = "No se encontró la reserva o su calificación")
+    })
+    public ResponseEntity<MessageResponseDTO> delete(
+            @Parameter(description = "Identificador de la calificación privada", example = "8")
+            @PathVariable Integer idClientRating) {
+        clientRatingService.delete(idClientRating);
+        return ResponseEntity.ok(new MessageResponseDTO("Calificación privada eliminada."));
+    }
+
+
+    ///----------------------------------------------------------------------------------------------------------------------------------------------------------
+    @GetMapping("/{idClient}/ratings")
+    @PreAuthorize("hasAnyRole('OFFERER', 'ADMIN')")
+    @SecurityRequirement(name = "bearerAuth")
+    @Operation(
+            summary = "Listar calificaciones privadas accesibles al dueño",
+            description = """
+                    Devuelve las calificaciones activas de las reservas de espacios del oferente
+                    autenticado. Se puede filtrar por el identificador del cliente calificado.
+                    Los administradores pueden consultar todas las calificaciones o filtrarlas
+                    por cliente.
+                    """
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Lista de calificaciones privadas",
+                    content = @Content(array = @ArraySchema(
+                            schema = @Schema(implementation = ClientRatingDTO.class)
+                    ))),
+            @ApiResponse(responseCode = "401", description = "Se requiere autenticación"),
+            @ApiResponse(responseCode = "403", description = "El usuario no tiene el rol requerido")
+    })
+    public ResponseEntity<List<ClientRatingDTO>> findForOwner(
+            @Parameter(description = "Identificador del cliente cuyas calificaciones se consultan.", example = "42")
+            @PathVariable Integer idClient) {
+        return ResponseEntity.ok(clientRatingService.findForOwner(idClient));
+    }
+}
