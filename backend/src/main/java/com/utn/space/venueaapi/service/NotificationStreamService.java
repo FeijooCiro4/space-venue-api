@@ -5,6 +5,8 @@ import com.utn.space.venueaapi.repository.NotificationRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.time.ZoneOffset;
@@ -42,18 +44,40 @@ public class NotificationStreamService {
         return emitter;
     }
 
+    // Los avisos se mandan recién cuando la transacción que guardó la notificación hace commit.
+    // Si se mandaran antes, el front podría pedir las notificaciones (o recibir el contador)
+    // sin ver todavía la nueva, y si la transacción hace rollback avisaríamos algo que no existe.
     public void publishNewNotification(Notification notification) {
         Integer consumerId = notification.getConsumer().getIdConsumer();
-        long count = notificationRepository.countByConsumer_IdConsumerAndIsSeenFalse(consumerId);
-        publish(consumerId, "notification", Map.of(
-                "count", count,
-                "notification", toStreamDto(notification)
-        ));
+        Map<String, Object> dto = toStreamDto(notification);
+        runAfterCommit(() -> {
+            long count = notificationRepository.countByConsumer_IdConsumerAndIsSeenFalse(consumerId);
+            publish(consumerId, "notification", Map.of(
+                    "count", count,
+                    "notification", dto
+            ));
+        });
     }
 
     public void publishUnreadCount(Integer consumerId) {
-        long count = notificationRepository.countByConsumer_IdConsumerAndIsSeenFalse(consumerId);
-        publish(consumerId, "unread-count", Map.of("count", count));
+        runAfterCommit(() -> {
+            long count = notificationRepository.countByConsumer_IdConsumerAndIsSeenFalse(consumerId);
+            publish(consumerId, "unread-count", Map.of("count", count));
+        });
+    }
+
+    // Si hay una transacción activa, espera a que haga commit; si no, lo que se guardó ya está confirmado
+    private void runAfterCommit(Runnable action) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    action.run();
+                }
+            });
+        } else {
+            action.run();
+        }
     }
 
     @Scheduled(fixedRate = 25000)
