@@ -5,8 +5,6 @@ import com.utn.space.venueaapi.repository.NotificationRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.time.ZoneOffset;
@@ -50,7 +48,7 @@ public class NotificationStreamService {
     public void publishNewNotification(Notification notification) {
         Integer consumerId = notification.getConsumer().getIdConsumer();
         Map<String, Object> dto = toStreamDto(notification);
-        runAfterCommit(() -> {
+        AfterCommit.run(() -> {
             long count = notificationRepository.countByConsumer_IdConsumerAndIsSeenFalse(consumerId);
             publish(consumerId, "notification", Map.of(
                     "count", count,
@@ -60,24 +58,10 @@ public class NotificationStreamService {
     }
 
     public void publishUnreadCount(Integer consumerId) {
-        runAfterCommit(() -> {
+        AfterCommit.run(() -> {
             long count = notificationRepository.countByConsumer_IdConsumerAndIsSeenFalse(consumerId);
             publish(consumerId, "unread-count", Map.of("count", count));
         });
-    }
-
-    // Si hay una transacción activa, espera a que haga commit; si no, lo que se guardó ya está confirmado
-    private void runAfterCommit(Runnable action) {
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    action.run();
-                }
-            });
-        } else {
-            action.run();
-        }
     }
 
     @Scheduled(fixedRate = 25000)
@@ -125,10 +109,8 @@ public class NotificationStreamService {
     private Map<String, Object> toStreamDto(Notification notification) {
         Map<String, Object> dto = new HashMap<>();
         dto.put("idNotification", notification.getIdNotification());
-        dto.put("id", notification.getIdNotification());
         dto.put("message", notification.getMessage());
         dto.put("isSeen", notification.getIsSeen());
-        dto.put("seen", notification.getIsSeen());
         dto.put("createdAt", notification.getCreatedAt() == null
                 ? null
                 : notification.getCreatedAt().atOffset(ZoneOffset.UTC).toInstant().toEpochMilli());
