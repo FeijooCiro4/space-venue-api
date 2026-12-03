@@ -9,9 +9,9 @@ import com.utn.space.venueaapi.model.records.ConsumerFilterDTO;
 
 import com.utn.space.venueaapi.service.AccountClosureService;
 import com.utn.space.venueaapi.service.ConsumerService;
+import com.utn.space.venueaapi.service.EmailVerificationService;
 import com.utn.space.venueaapi.service.RegistrationService;
 import com.utn.space.venueaapi.service.TokenBlacklistService;
-import com.utn.space.venueaapi.model.records.CredentialRegistrationDTO;
 import com.utn.space.venueaapi.model.records.MessageResponseDTO;
 import com.utn.space.venueaapi.model.records.RegistroDTO;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
@@ -46,6 +46,9 @@ public class ConsumerController {
     private final RegistrationService registrationService;
 
     @Autowired
+    private final EmailVerificationService emailVerificationService;
+
+    @Autowired
     private final TokenBlacklistService blacklistService;
 
     @Autowired
@@ -53,30 +56,36 @@ public class ConsumerController {
 
     @PostMapping("/usuarios")
     @Operation(
-            summary = "Crea un Consummer.",
-            description = "Crea un nuevo usuario."
+            summary = "Registra un usuario y solicita la verificación de su correo.",
+            description = "Registra el perfil completo. La cuenta queda pendiente hasta verificar el email."
     )
     public ResponseEntity<MessageResponseDTO> createUser(
             @io.swagger.v3.oas.annotations.parameters.RequestBody(
-                    description = "Usuario y contraseña sin codificar",
+                    description = "Datos del usuario, email y contraseña sin codificar",
                     required = true,
                     content = @Content(
                             schema = @Schema(
-                                    implementation = CredentialRegistrationDTO.class),
+                                    implementation = RegistroDTO.class),
                             examples = @ExampleObject(
                                     name = "Ejemplo",
                                     value = """
                                     {
+                                      "firstname":"Juan",
+                                      "lastname":"Pérez",
+                                      "email":"juan@example.com",
+                                      "phone":"+541112345678",
                                       "username":"Pepe",
-                                      "password":"contraseña-de-ejemplo"}
+                                      "password":"contraseña-de-ejemplo"
+                                    }
                                     """)
                     )
             )
-            @Valid @RequestBody CredentialRegistrationDTO dto) {
-        registrationService.register(new RegistroDTO("", "", "", "", dto.username(), dto.password()));
+            @Valid @RequestBody RegistroDTO dto) {
+        Consumer consumer = registrationService.register(dto);
+        emailVerificationService.sendVerificationEmail(consumer);
 
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(new MessageResponseDTO("Usuario creado exitosamente"));
+                .body(new MessageResponseDTO("Registro recibido. Revisá tu correo para verificar y activar la cuenta."));
     }
 
     @GetMapping("/usuarios")

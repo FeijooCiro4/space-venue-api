@@ -32,5 +32,6 @@ public interface ConsumerRepository extends JpaRepository<Consumer,Integer> {
     List<Consumer> findAllActiveByRol(@Param("rol") ERoles rol);
 
     boolean existsByEmail(String email);
+    List<Consumer> findAllByEmailIgnoreCase(String email);
     boolean existsByPhone(String phone);
 }
