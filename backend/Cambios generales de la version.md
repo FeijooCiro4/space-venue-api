@@ -176,11 +176,12 @@ La calificación es independiente de los comentarios públicos de espacios y no 
 - `POST /api/reservations/{id}/client-rating`: crea la calificación.
 - `PUT /api/reservations/{id}/client-rating`: modifica la calificación.
 - `GET /api/reservations/{id}/client-rating`: consulta la calificación de una reserva.
-- `DELETE /api/reservations/client-ratings/{idClientRating}`: realiza baja lógica por ID de calificación.
+- `DELETE /api/reservations/client-rating/{idClientRating}`: realiza baja lógica por ID de calificación.
 - `GET /api/reservations/{idClient}/ratings`: lista las calificaciones privadas del cliente
   indicado para los espacios del oferente autenticado.
 
 Solo están habilitadas reservas activas en estado `COMPLETED` y pertenecientes a un espacio
-del oferente autenticado. Se permite una calificación activa por reserva, con puntuación de
-1 a 5 y comentario privado opcional de hasta 500 caracteres. El administrador puede consultar
-las calificaciones y modificar o eliminar cualquiera.
+del oferente autenticado. Cada cliente puede tener una única calificación activa por espacio;
+si la calificación anterior fue dada de baja lógicamente, puede crear otra. Las calificaciones
+tienen puntuación de 1 a 5 y comentario privado opcional de hasta 500 caracteres. El administrador
+puede consultar las calificaciones y modificar o eliminar cualquiera.

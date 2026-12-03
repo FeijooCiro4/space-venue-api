@@ -15,7 +15,18 @@ public interface ClientRatingRepository extends JpaRepository<ClientRating, Inte
 
     Optional<ClientRating> findByReservation_IdAndIsActiveTrue(Integer reservationId);
 
-    boolean existsByReservation_IdAndIsActiveTrue(Integer reservationId);
+    Optional<ClientRating> findByReservation_IdAndIsActiveFalse(Integer reservationId);
+
+    @Query("""
+            SELECT COUNT(r) > 0 FROM ClientRating r
+            WHERE r.client.idConsumer = :clientId
+              AND r.reservation.space.idSpace = :spaceId
+              AND r.isActive = true
+            """)
+    boolean existsActiveByClientAndSpace(
+            @Param("clientId") Integer clientId,
+            @Param("spaceId") Integer spaceId
+    );
 
     @Query("""
             SELECT r FROM ClientRating r

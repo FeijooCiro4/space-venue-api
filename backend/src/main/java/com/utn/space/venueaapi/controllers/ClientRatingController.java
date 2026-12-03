@@ -51,7 +51,9 @@ public class ClientRatingController {
             summary = "Crear una calificación privada del cliente",
             description = """
                     Crea una calificación asociada a la reserva indicada. Solo el dueño del espacio
-                    puede calificar al cliente de una reserva activa COMPLETED. El cliente y el
+                    puede calificar al cliente de una reserva activa COMPLETED, con una calificación
+                    activa por cliente y espacio. Si la anterior fue dada de baja, puede crear otra.
+                    El cliente y el
                     oferente se obtienen de la reserva y de la sesión autenticada, no del cuerpo.
                     En el cuerpo solo se utilizan score y privateComment; id debe ser null.
                     """
@@ -59,11 +61,10 @@ public class ClientRatingController {
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Calificación creada",
                     content = @Content(schema = @Schema(implementation = ClientRatingDTO.class))),
-            @ApiResponse(responseCode = "400", description = "Datos inválidos, puntuación fuera de rango o reserva no COMPLETED"),
+            @ApiResponse(responseCode = "400", description = "Datos inválidos, puntuación fuera de rango, reserva no COMPLETED o ya existe una calificación activa para el cliente y espacio"),
             @ApiResponse(responseCode = "401", description = "Se requiere autenticación"),
             @ApiResponse(responseCode = "403", description = "El usuario no es oferente o no es dueño del espacio"),
-            @ApiResponse(responseCode = "404", description = "No se encontró la reserva"),
-            @ApiResponse(responseCode = "409", description = "La reserva ya tiene una calificación activa")
+            @ApiResponse(responseCode = "404", description = "No se encontró la reserva")
     })
     public ResponseEntity<ClientRatingDTO> create(
             @Parameter(description = "Identificador de la reserva completada", example = "42")
@@ -172,7 +173,7 @@ public class ClientRatingController {
 
 
     ///-----------------------------------------------------------------------------------------------------------------------------------------------------------
-    @DeleteMapping("/client-ratings/{idClientRating}")
+    @DeleteMapping("/client-rating/{idClientRating}")
     @PreAuthorize("hasAnyRole('OFFERER', 'ADMIN')")
     @SecurityRequirement(name = "bearerAuth")
     @Operation(

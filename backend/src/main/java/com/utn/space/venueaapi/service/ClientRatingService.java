@@ -18,6 +18,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 
 @Service
 public class ClientRatingService {
@@ -42,12 +43,25 @@ public class ClientRatingService {
     public ClientRatingDTO create(Integer reservationId, ClientRatingDTO dto) {
         Reservation reservation = validateReservationForRating(reservationId);
         validateSubmittedReservationId(reservationId, dto.idReservation());
-        if (clientRatingRepository.existsByReservation_IdAndIsActiveTrue(reservationId)) {
-            throw new InvalidDataException("Ya existe una calificación privada para esta reserva.");
+        if (clientRatingRepository.existsActiveByClientAndSpace(
+                reservation.getConsumer().getIdConsumer(),
+                reservation.getSpace().getIdSpace())) {
+            throw new InvalidDataException("Ya existe una calificación para este cliente en este espacio.");
         }
 
         validateScore(dto.score());
         Integer offererId = consumerService.getLoggedConsumerId();
+        Optional<ClientRating> previousRating = clientRatingRepository
+                .findByReservation_IdAndIsActiveFalse(reservationId);
+        if (previousRating.isPresent()) {
+            ClientRating rating = previousRating.get();
+            rating.setClient(reservation.getConsumer());
+            rating.setOfferer(consumerService.findById(offererId));
+            rating.setScore(dto.score());
+            rating.setPrivateComment(normalizeComment(dto.privateComment()));
+            rating.setIsActive(true);
+            return map(clientRatingRepository.save(rating));
+        }
 
         ClientRating rating = new ClientRating();
         rating.setReservation(reservation);
