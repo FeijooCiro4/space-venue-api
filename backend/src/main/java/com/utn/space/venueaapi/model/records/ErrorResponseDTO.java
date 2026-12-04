@@ -4,12 +4,20 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 
 import java.util.Map;
 
-//El campo de errores es opcional. Se usa en una unica excepcion
+// Los campos errores y codigo son opcionales para mantener compatibilidad con respuestas existentes.
 
 @JsonInclude(JsonInclude.Include.NON_NULL)
-public record ErrorResponseDTO(int status, String error, String mensaje, Map<String, String> errores) {
+public record ErrorResponseDTO(int status, String error, String mensaje, Map<String, String> errores, String codigo) {
 
     public ErrorResponseDTO(int status, String error, String mensaje) {
-        this(status, error, mensaje, null);
+        this(status, error, mensaje, null, null);
+    }
+
+    public ErrorResponseDTO(int status, String error, String mensaje, Map<String, String> errores) {
+        this(status, error, mensaje, errores, null);
+    }
+
+    public ErrorResponseDTO(int status, String error, String mensaje, String codigo) {
+        this(status, error, mensaje, null, codigo);
     }
 }

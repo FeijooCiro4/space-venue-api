@@ -10,6 +10,7 @@ import com.utn.space.venueaapi.model.records.LoginRequestDTO;
 import com.utn.space.venueaapi.model.records.LoginResponseDTO;
 import com.utn.space.venueaapi.model.records.MessageResponseDTO;
 import com.utn.space.venueaapi.security.JwtUtil;
+import com.utn.space.venueaapi.security.AuthErrorCode;
 import com.utn.space.venueaapi.service.ConsumerService;
 import com.utn.space.venueaapi.service.EmailVerificationService;
 import com.utn.space.venueaapi.service.NotificationService;
@@ -118,8 +119,12 @@ public class AuthController {
 
             String token = jwtUtil.generarToken(username, rol, consumerId);
             return ResponseEntity.ok(new LoginResponseDTO(token, "Bearer", rol, consumerId));
-        } catch (BadCredentialsException | DisabledException e) {
-            return ResponseEntity.status(401).body(new ErrorResponseDTO(401, "Unauthorized", "Usuario o contraseña incorrectos."));
+        } catch (BadCredentialsException e) {
+            return ResponseEntity.status(401).body(new ErrorResponseDTO(
+                    401, "Unauthorized", "Usuario o contraseña incorrectos.", AuthErrorCode.INVALID_CREDENTIALS.name()));
+        } catch (DisabledException e) {
+            return ResponseEntity.status(401).body(new ErrorResponseDTO(
+                    401, "Unauthorized", "Su cuenta no está activa.", AuthErrorCode.ACCOUNT_INACTIVE.name()));
         }
     }
 

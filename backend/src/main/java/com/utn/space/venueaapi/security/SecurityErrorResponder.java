@@ -23,9 +23,14 @@ public class SecurityErrorResponder {
     
 
     public void escribir(HttpServletResponse response, HttpStatus status, String mensaje) throws IOException {
+        escribir(response, status, mensaje, null);
+    }
+
+    public void escribir(HttpServletResponse response, HttpStatus status, String mensaje, AuthErrorCode codigo) throws IOException {
         response.setStatus(status.value());
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);
         objectMapper.writeValue(response.getOutputStream(),
-                new ErrorResponseDTO(status.value(), status.getReasonPhrase(), mensaje));
+                new ErrorResponseDTO(status.value(), status.getReasonPhrase(), mensaje,
+                        codigo == null ? null : codigo.name()));
     }
 }
