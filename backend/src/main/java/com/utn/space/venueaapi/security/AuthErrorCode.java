@@ -6,5 +6,6 @@ public enum AuthErrorCode {
     TOKEN_EXPIRED,
     TOKEN_INVALID,
     ACCOUNT_INACTIVE,
+    EMAIL_NOT_VERIFIED,
     INVALID_CREDENTIALS
 }
