@@ -2,6 +2,7 @@ package com.utn.space.venueaapi.controllers;
 
 import com.mercadopago.net.HttpStatus;
 import com.utn.space.venueaapi.model.Consumer;
+import com.utn.space.venueaapi.model.Credential;
 import com.utn.space.venueaapi.model.ENotificationType;
 import com.utn.space.venueaapi.model.ERoles;
 import com.utn.space.venueaapi.model.records.ErrorResponseDTO;
@@ -10,6 +11,8 @@ import com.utn.space.venueaapi.model.records.LoginRequestDTO;
 import com.utn.space.venueaapi.model.records.LoginResponseDTO;
 import com.utn.space.venueaapi.model.records.MessageResponseDTO;
 import com.utn.space.venueaapi.security.JwtUtil;
+import com.utn.space.venueaapi.security.AuthErrorCode;
+import com.utn.space.venueaapi.repository.CredentialRepository;
 import com.utn.space.venueaapi.service.ConsumerService;
 import com.utn.space.venueaapi.service.EmailVerificationService;
 import com.utn.space.venueaapi.service.NotificationService;
@@ -34,6 +37,7 @@ import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.bind.annotation.*;
 
 @Slf4j
@@ -46,6 +50,8 @@ public class AuthController {
     private final JwtUtil jwtUtil;
     private final RegistrationService registrationService;
     private final ConsumerService consumerService;
+    private final CredentialRepository credentialRepository;
+    private final PasswordEncoder passwordEncoder;
     private final NotificationService notificationService;
     private final EmailVerificationService emailVerificationService;
 
@@ -94,14 +100,13 @@ public class AuthController {
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Inicio de sesión exitoso",
                     content = @Content(schema = @Schema(implementation = LoginResponseDTO.class))),
-            @ApiResponse(responseCode = "401", description = "Usuario o contraseña incorrectos",
+            @ApiResponse(responseCode = "401", description = "Credenciales incorrectas, cuenta inactiva o email sin verificar",
                     content = @Content(schema = @Schema(implementation = ErrorResponseDTO.class)))
     })
     public ResponseEntity<?> login(@RequestBody java.util.Map<String, String> loginRequest) {
+        String username = loginRequest.get("username");
+        String password = loginRequest.get("password");
         try {
-            String username = loginRequest.get("username");
-            String password = loginRequest.get("password");
-
             Authentication auth = authenticationManager.authenticate(
                     new UsernamePasswordAuthenticationToken(username, password)
             );
@@ -118,9 +123,25 @@ public class AuthController {
 
             String token = jwtUtil.generarToken(username, rol, consumerId);
             return ResponseEntity.ok(new LoginResponseDTO(token, "Bearer", rol, consumerId));
-        } catch (BadCredentialsException | DisabledException e) {
-            return ResponseEntity.status(401).body(new ErrorResponseDTO(401, "Unauthorized", "Usuario o contraseña incorrectos."));
+        } catch (BadCredentialsException e) {
+            return loginError(AuthErrorCode.INVALID_CREDENTIALS, "Usuario o contraseña incorrectos.");
+        } catch (DisabledException e) {
+            Credential credential = credentialRepository.findByUsername(username).orElse(null);
+            if (credential == null || !passwordEncoder.matches(password, credential.getPassword())) {
+                return loginError(AuthErrorCode.INVALID_CREDENTIALS, "Usuario o contraseña incorrectos.");
+            }
+            if (Boolean.TRUE.equals(credential.getIsActive())
+                    && !Boolean.TRUE.equals(credential.getEmailVerified())) {
+                return loginError(AuthErrorCode.EMAIL_NOT_VERIFIED,
+                        "Debe verificar su email antes de iniciar sesión.");
+            }
+            return loginError(AuthErrorCode.ACCOUNT_INACTIVE, "Su cuenta no está activa.");
         }
+    }
+
+    private ResponseEntity<ErrorResponseDTO> loginError(AuthErrorCode codigo, String mensaje) {
+        return ResponseEntity.status(401).body(new ErrorResponseDTO(
+                401, "Unauthorized", mensaje, codigo.name()));
     }
 
     // Cambio el @RequestBody para que reciba record RegistroDTO

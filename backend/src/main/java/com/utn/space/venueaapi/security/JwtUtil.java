@@ -32,7 +32,7 @@ public class JwtUtil {
     }
 
     // Define la vida útil del token en 10 horas expresadas en milisegundos
-    private final long TIEMPO_EXPIRACION = 36_000_000;
+    private final long TIEMPO_EXPIRACION = 3_600_000;
 
     // Construye el token JWT empaquetando el nombre de usuario del cliente
     public String generarToken(String username, String rol) {

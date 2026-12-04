@@ -1,6 +1,7 @@
 package com.utn.space.venueaapi.security;
 
 import com.utn.space.venueaapi.service.TokenBlacklistService;
+import io.jsonwebtoken.ExpiredJwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -52,9 +53,14 @@ public class JwtFilter extends OncePerRequestFilter {
             jwt = cabeceraAuth.substring(7); // Corta la cadena para aislar el token puro (remueve "Bearer ")
             try {
                 username = jwtUtil.extraerUsername(jwt); // Intenta descifrar el username del token
+            } catch (ExpiredJwtException e) {
+                errorResponder.escribir(response, HttpStatus.UNAUTHORIZED,
+                        "La sesión expiró. Inicie sesión nuevamente.", AuthErrorCode.TOKEN_EXPIRED);
+                return;
             } catch (Exception e) {
                 logger.warn("Token JWT inválido o expirado: " + e.getMessage());
-                errorResponder.escribir(response, HttpStatus.UNAUTHORIZED, "La sesión expiró o el token es inválido.");
+                errorResponder.escribir(response, HttpStatus.UNAUTHORIZED,
+                        "El token es inválido. Inicie sesión nuevamente.", AuthErrorCode.TOKEN_INVALID);
                 return;
             }
         }
@@ -73,11 +79,13 @@ public class JwtFilter extends OncePerRequestFilter {
                 try {
                     userDetails = userDetailsService.loadUserByUsername(username);
                     if (!userDetails.isEnabled()) {
-                        errorResponder.escribir(response, HttpStatus.UNAUTHORIZED, "Su cuenta ya no está activa. Inicie sesión nuevamente.");
+                        errorResponder.escribir(response, HttpStatus.UNAUTHORIZED,
+                                "Su cuenta ya no está activa. Inicie sesión nuevamente.", AuthErrorCode.ACCOUNT_INACTIVE);
                         return;
                     }
                 } catch (UsernameNotFoundException e) {
-                    errorResponder.escribir(response, HttpStatus.UNAUTHORIZED, "Su cuenta ya no está activa. Inicie sesión nuevamente.");
+                    errorResponder.escribir(response, HttpStatus.UNAUTHORIZED,
+                            "Su cuenta ya no está activa. Inicie sesión nuevamente.", AuthErrorCode.ACCOUNT_INACTIVE);
                     return;
                 }
 
@@ -95,12 +103,14 @@ public class JwtFilter extends OncePerRequestFilter {
             } else {
                 if (estaEnBlacklist) {
                     logger.warn("Intento de acceso denegado: El token de '" + username + "' está en la Blacklist (Salió por Logout).");
-                    errorResponder.escribir(response, HttpStatus.UNAUTHORIZED, "Token invalidado por Logout.");
+                    errorResponder.escribir(response, HttpStatus.UNAUTHORIZED,
+                            "La sesión fue revocada. Inicie sesión nuevamente.", AuthErrorCode.TOKEN_REVOKED);
                     return;
                 }
                 if (!esValido) {
                     logger.error("¡FALLÓ LA VALIDACIÓN DEL JWT! El jwtUtil determinó que el token para '" + username + "' NO es válido en este entorno local.");
-                    errorResponder.escribir(response, HttpStatus.UNAUTHORIZED, "La sesión expiró o el token es inválido.");
+                    errorResponder.escribir(response, HttpStatus.UNAUTHORIZED,
+                            "El token es inválido. Inicie sesión nuevamente.", AuthErrorCode.TOKEN_INVALID);
                     return;
                 }
             }
@@ -109,4 +119,3 @@ public class JwtFilter extends OncePerRequestFilter {
         filterChain.doFilter(request, response);
     }
 }
-

@@ -2,6 +2,7 @@ package com.utn.space.venueaapi.config;
 
 import com.utn.space.venueaapi.security.JwtFilter;
 import com.utn.space.venueaapi.security.JwtUtil;
+import com.utn.space.venueaapi.security.AuthErrorCode;
 import com.utn.space.venueaapi.security.SecurityErrorResponder;
 import com.utn.space.venueaapi.service.TokenBlacklistService;
 import org.springframework.context.annotation.*;
@@ -47,7 +48,8 @@ public class SecurityConfig {
                         // Sin token en una ruta protegida → 401
                         .authenticationEntryPoint((request, response, authException) ->
                                 errorResponder.escribir(response, HttpStatus.UNAUTHORIZED,
-                                        "Debe iniciar sesión para acceder a este recurso."))
+                                        "Debe iniciar sesión para acceder a este recurso.",
+                                        AuthErrorCode.AUTHENTICATION_REQUIRED))
                         // Autenticado pero sin el rol requerido → 403
                         .accessDeniedHandler((request, response, accessDeniedException) ->
                                 errorResponder.escribir(response, HttpStatus.FORBIDDEN,
