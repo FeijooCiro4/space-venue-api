@@ -1,7 +1,10 @@
 package com.utn.space.venueaapi.repository;
 
 import com.utn.space.venueaapi.model.LocationFloorCandidate;
+import com.utn.space.venueaapi.model.ESpaceDeactivationReason;
 import com.utn.space.venueaapi.model.Space;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import jakarta.persistence.LockModeType;
@@ -60,21 +63,35 @@ public interface SpaceRepository extends JpaRepository<Space, Integer> {
     @Query("SELECT s FROM Space s WHERE s.idSpace = :id")
     Optional<Space> findByIdForUpdate(@Param("id") Integer id);
 
-    @Query("SELECT s FROM Space s WHERE " +
+    //Este metodo solo busca espacios publicados (activos y con el dueño disponible).
+    //La cercanía se calcula con la fórmula de Haversine (radio terrestre de 6371 km, igual que LocationService)
+    //para que el filtro quede en la consulta y la paginación sea correcta
+    @Query("SELECT s FROM Space s LEFT JOIN s.location l WHERE " +
             "( :nameSpace IS NULL OR LOWER(s.nameSpace) LIKE LOWER(CONCAT('%', :nameSpace, '%')) ) AND " +
             "( :minPrice IS NULL OR s.basePrice >= :minPrice ) AND " +
             "( :maxPrice IS NULL OR s.basePrice <= :maxPrice ) AND " +
+            "( :minRating IS NULL OR s.rating >= :minRating ) AND " +
             "( :idConsumerOwner IS NULL OR s.consumerOwner.idConsumer = :idConsumerOwner ) AND " +
-            "( :idLocation IS NULL OR s.location.idLocation = :idLocation ) AND " +
-            BOOKABLE //Este metodo solo busca espacios publicados (activos y con el dueño disponible)
-
+            "( :idLocation IS NULL OR l.idLocation = :idLocation ) AND " +
+            "( :nearby = false OR ( l.latitude IS NOT NULL AND l.longitude IS NOT NULL AND " +
+            "  6371 * 2 * asin(least(1, sqrt(" +
+            "    power(sin(radians(l.latitude - :lat) / 2), 2) + " +
+            "    cos(radians(:lat)) * cos(radians(l.latitude)) * power(sin(radians(l.longitude - :lng) / 2), 2)" +
+            "  ))) <= :radius ) ) AND " +
+            BOOKABLE
     )
-    List<Space> findAllByFields(
+    Page<Space> findAllByFields(
             @Param("idConsumerOwner") Integer id_consumer_owner,
             @Param("minPrice") Double minPrice,
             @Param("maxPrice") Double maxPrice,
+            @Param("minRating") Double minRating,
             @Param("nameSpace") String name_space, // <- Corregido a String
-            @Param("idLocation") Integer id_location
+            @Param("idLocation") Integer id_location,
+            @Param("nearby") boolean nearby,
+            @Param("lat") BigDecimal lat,
+            @Param("lng") BigDecimal lng,
+            @Param("radius") BigDecimal radius,
+            Pageable pageable
     );
 
     @Query("SELECT s FROM Space s WHERE " +
@@ -94,7 +111,25 @@ public interface SpaceRepository extends JpaRepository<Space, Integer> {
 
 
     @Query("SELECT s FROM Space s WHERE " + BOOKABLE)
-    List<Space>findAllWithOutInactives();
+    Page<Space> findAllWithOutInactives(Pageable pageable);
+
+    // "Mis espacios": todos los estados menos los eliminados por el dueño (misma regla que SpaceService.isDeletedByOwner)
+    @Query("SELECT s FROM Space s WHERE s.consumerOwner.idConsumer = :idOwner AND " +
+            "( s.deactivationReason = com.utn.space.venueaapi.model.ESpaceDeactivationReason.OWNER_PAUSED OR " +
+            "  ( COALESCE(s.deletedByOwner, false) = false AND " +
+            "    ( s.deactivationReason IS NULL OR s.deactivationReason <> com.utn.space.venueaapi.model.ESpaceDeactivationReason.OWNER_DELETED ) ) )")
+    Page<Space> findOwnedNotDeleted(@Param("idOwner") Integer idOwner, Pageable pageable);
+
+    // Panel del admin: todos los espacios. q busca en el nombre del espacio o en el nombre y apellido del dueño
+    @Query("SELECT s FROM Space s LEFT JOIN s.consumerOwner o WHERE " +
+            "( :q IS NULL OR LOWER(s.nameSpace) LIKE LOWER(CONCAT('%', :q, '%')) " +
+            "  OR LOWER(CONCAT(COALESCE(o.firstname, ''), ' ', COALESCE(o.lastname, ''))) LIKE LOWER(CONCAT('%', :q, '%')) ) AND " +
+            "( :active IS NULL OR COALESCE(s.isActive, false) = :active ) AND " +
+            "( :reason IS NULL OR s.deactivationReason = :reason )")
+    Page<Space> findAllForAdmin(@Param("q") String q,
+                                @Param("active") Boolean active,
+                                @Param("reason") ESpaceDeactivationReason reason,
+                                Pageable pageable);
 
 
     @Modifying(clearAutomatically = true)

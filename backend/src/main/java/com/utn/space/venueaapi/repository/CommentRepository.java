@@ -1,6 +1,8 @@
 package com.utn.space.venueaapi.repository;
 
 import com.utn.space.venueaapi.model.Comment;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -18,13 +20,38 @@ public interface CommentRepository extends JpaRepository<Comment,Integer> {
     @Query("SELECT c FROM Comment c WHERE c.space.idSpace = :idSpace AND c.isActive = true")
     List<Comment> findAllBySpaceIdSpace(@Param("idSpace") Integer idSpace);
 
+    //Versión paginada para el listado de comentarios del espacio. score y username son filtros opcionales
+    @Query("SELECT c FROM Comment c LEFT JOIN c.consumer u LEFT JOIN u.credentials cr " +
+            "WHERE c.space.idSpace = :idSpace AND c.isActive = true " +
+            "AND (:score IS NULL OR c.score = :score) " +
+            "AND (:username IS NULL OR LOWER(cr.username) LIKE LOWER(CONCAT('%', :username, '%')))")
+    Page<Comment> findPageBySpaceIdSpace(@Param("idSpace") Integer idSpace,
+                                         @Param("score") Byte score,
+                                         @Param("username") String username,
+                                         Pageable pageable);
+
     //Solo comentarios activos de espacios activos (lo que puede ver cualquier usuario que no sea admin)
-    @Query("SELECT c FROM Comment c WHERE c.consumer.idConsumer = :idConsumer AND c.space.isActive AND c.isActive = true")
-    List<Comment> findAllByConsumerIdConsumer(@Param("idConsumer") Integer idConsumer);
+    @Query("SELECT c FROM Comment c LEFT JOIN c.consumer u LEFT JOIN u.credentials cr " +
+            "WHERE c.consumer.idConsumer = :idConsumer AND c.space.isActive AND c.isActive = true " +
+            "AND (:score IS NULL OR c.score = :score) " +
+            "AND (:username IS NULL OR LOWER(cr.username) LIKE LOWER(CONCAT('%', :username, '%')))")
+    Page<Comment> findAllByConsumerIdConsumer(@Param("idConsumer") Integer idConsumer,
+                                              @Param("score") Byte score,
+                                              @Param("username") String username,
+                                              Pageable pageable);
 
     //Todos los comentarios del usuario, también los de espacios desactivados (vista de admin)
-    @Query("SELECT c FROM Comment c WHERE c.consumer.idConsumer = :idConsumer")
-    List<Comment> findAllByConsumerIncludingInactiveSpaces(@Param("idConsumer") Integer idConsumer);
+    //active filtra por comentarios activos o desactivados (null = todos)
+    @Query("SELECT c FROM Comment c LEFT JOIN c.consumer u LEFT JOIN u.credentials cr " +
+            "WHERE c.consumer.idConsumer = :idConsumer " +
+            "AND (:active IS NULL OR c.isActive = :active) " +
+            "AND (:score IS NULL OR c.score = :score) " +
+            "AND (:username IS NULL OR LOWER(cr.username) LIKE LOWER(CONCAT('%', :username, '%')))")
+    Page<Comment> findAllByConsumerIncludingInactiveSpaces(@Param("idConsumer") Integer idConsumer,
+                                                           @Param("active") Boolean active,
+                                                           @Param("score") Byte score,
+                                                           @Param("username") String username,
+                                                           Pageable pageable);
 
     List<Comment> findAllByOrderByScoreAsc();
     List<Comment> findAllByOrderByScoreDesc();

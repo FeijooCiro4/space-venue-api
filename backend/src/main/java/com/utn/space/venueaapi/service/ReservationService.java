@@ -14,6 +14,9 @@ import jakarta.persistence.LockModeType;
 import com.utn.space.venueaapi.repository.ReservationRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.annotation.Isolation;
@@ -77,22 +80,38 @@ public class ReservationService {
         return reservationRepository.findAllByConsumer_IdConsumer(id);
     }
 
-    public List<Reservation> findAllForLoggedConsumer() {
-        Integer loggedCustomerId = consumerService.getLoggedConsumerId();
-        return reservationRepository.findAllByConsumer_IdConsumer(loggedCustomerId);
+    public Page<Reservation> findAllForLoggedConsumer(ReservationStatus status, LocalDate date, String text,
+                                                      boolean upcomingFirst, Pageable pageable) {
+        return findPage(consumerService.getLoggedConsumerId(), null, status, date, text, upcomingFirst, pageable);
     }
 
     @Transactional(readOnly = true)
-    public List<Reservation> findOwnerReservations(Integer idSpace, ReservationStatus status,String title, LocalDate date) {
+    public Page<Reservation> findOwnerReservations(Integer idSpace, ReservationStatus status, String title, LocalDate date,
+                                                   Pageable pageable) {
         Integer idOwner = consumerService.getLoggedConsumerId();
         String titleFilter = (title == null) ? "" : title.trim();
         LocalDateTime from = (date == null) ? null : date.atStartOfDay();
         LocalDateTime to   = (date == null) ? null : date.plusDays(1).atStartOfDay();
-        return reservationRepository.findOwnerReservations(idOwner, idSpace, status, titleFilter, from, to);
+        return reservationRepository.findOwnerReservations(idOwner, idSpace, status, titleFilter, from, to, pageable);
     }
 
-    public List<Reservation> findAllBySpaceId(Integer idSpace) {
-        return reservationRepository.findAllBySpace_IdSpace(idSpace);
+    public Page<Reservation> findAllBySpaceId(Integer idSpace, ReservationStatus status, LocalDate date, String text,
+                                              boolean upcomingFirst, Pageable pageable) {
+        return findPage(null, idSpace, status, date, text, upcomingFirst, pageable);
+    }
+
+    // text busca en el título, en el nombre del espacio o por número de reserva ("#12" o "12")
+    private Page<Reservation> findPage(Integer idConsumer, Integer idSpace, ReservationStatus status, LocalDate date,
+                                       String text, boolean upcomingFirst, Pageable pageable) {
+        LocalDateTime from = (date == null) ? null : date.atStartOfDay();
+        LocalDateTime to   = (date == null) ? null : date.plusDays(1).atStartOfDay();
+        String textFilter = (text == null || text.isBlank()) ? null : text.trim().replaceFirst("^#", "");
+        if (upcomingFirst) {
+            // El orden lo fija la consulta: se descarta el sort que haya llegado
+            Pageable unsorted = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize());
+            return reservationRepository.findPageUpcomingFirst(idConsumer, idSpace, status, from, to, textFilter, AppClock.now(), unsorted);
+        }
+        return reservationRepository.findPage(idConsumer, idSpace, status, from, to, textFilter, pageable);
     }
 
     // Estados que ocupan el horario del espacio. Las TENTATIVE se incluyen porque también

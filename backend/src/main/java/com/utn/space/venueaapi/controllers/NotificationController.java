@@ -15,7 +15,12 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.MediaType;
@@ -137,21 +142,14 @@ public class NotificationController {
 
     @GetMapping("/me")
     @Operation(
-            summary = "Busca notificaciones del usuario autenticado.",
-            description = "Devuelve las notificaciones del usuario logueado."
-    )
-    @ApiResponse(
-            responseCode = "200",
-            description = "Lista de notificaciones",
-            content = @Content(array = @ArraySchema(
-                    schema = @Schema(implementation = NotificationResponseDTO.class)
-            ))
+            summary = "Lista paginada de notificaciones del usuario autenticado.",
+            description = "Devuelve las notificaciones del usuario logueado, las más nuevas primero."
     )
     @PreAuthorize("hasAnyRole('CLIENT', 'OFFERER', 'ADMIN')")
     @SecurityRequirement(name = "bearerAuth")
-    public ResponseEntity<List<Map<String, Object>>> getMyNotifications(){
-        List<Map<String, Object>> out = notificationService.listAllByIdConsumerForConsumer().stream().map(this::toDto).toList();
-        return ResponseEntity.ok(out);
+    public ResponseEntity<Page<Map<String, Object>>> getMyNotifications(
+            @ParameterObject @PageableDefault(size = 10, sort = {"createdAt", "idNotification"}, direction = Sort.Direction.DESC) Pageable pageable){
+        return ResponseEntity.ok(notificationService.listPageForConsumer(pageable).map(this::toDto));
     }
 
     @GetMapping("/unread-count")

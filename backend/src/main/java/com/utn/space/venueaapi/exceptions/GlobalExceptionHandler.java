@@ -22,6 +22,8 @@ import org.slf4j.LoggerFactory;
 
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.hibernate.query.sqm.UnknownPathException;
+import org.springframework.dao.InvalidDataAccessApiUsageException;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -92,6 +94,18 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public ResponseEntity<ErrorResponseDTO> tipoDeParametroInvalido(MethodArgumentTypeMismatchException e) {
         return construirError(HttpStatus.BAD_REQUEST, "El valor de '" + e.getName() + "' no es válido.");
+    }
+
+    // El parámetro sort de los listados paginados nombra un campo que la entidad no tiene (por ejemplo sort=noExiste).
+    // Cualquier otro uso indebido de la API de datos es un error nuestro y sigue el camino del 500
+    @ExceptionHandler(InvalidDataAccessApiUsageException.class)
+    public ResponseEntity<ErrorResponseDTO> ordenInvalido(InvalidDataAccessApiUsageException e) {
+        for (Throwable causa = e; causa != null; causa = causa.getCause()) {
+            if (causa instanceof UnknownPathException) {
+                return construirError(HttpStatus.BAD_REQUEST, "El campo de orden (sort) no es válido.");
+            }
+        }
+        return errorInterno(e);
     }
 
     @ExceptionHandler(MissingServletRequestParameterException.class)
