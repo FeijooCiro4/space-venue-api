@@ -103,6 +103,7 @@ public class SpaceService {
 
     @Transactional(rollbackFor = Exception.class)
     public void insertSpace(SpaceDTO spaceDTO){
+        validateCapacityRange(spaceDTO.minCapacity(), spaceDTO.maxCapacity());
         validateReservationSettings(spaceDTO.minReservationHours(), spaceDTO.maxReservationHours(),
                 spaceDTO.openingTime(), spaceDTO.closingTime());
         if(spaceDTO.nameSpace().isBlank()){
@@ -136,6 +137,8 @@ public class SpaceService {
         spaceToInsert.setMaxReservationHours(spaceDTO.maxReservationHours());
         spaceToInsert.setOpeningTime(spaceDTO.openingTime());
         spaceToInsert.setClosingTime(spaceDTO.closingTime());
+        spaceToInsert.setMinCapacity(spaceDTO.minCapacity());
+        spaceToInsert.setMaxCapacity(spaceDTO.maxCapacity());
         spaceToInsert.setIsActive(true);
 
         spaceRepository.save(spaceToInsert);
@@ -149,6 +152,7 @@ public class SpaceService {
     }
 
     private void applyEditableDetails(Space space, SpaceDTO dto) {
+        validateCapacityRange(dto.minCapacity(), dto.maxCapacity());
         validateReservationSettings(dto.minReservationHours(), dto.maxReservationHours(),
                 dto.openingTime(), dto.closingTime());
         if (dto.idSpace() != null && !Objects.equals(dto.idSpace(), space.getIdSpace())) {
@@ -180,6 +184,8 @@ public class SpaceService {
         space.setMaxReservationHours(dto.maxReservationHours());
         space.setOpeningTime(dto.openingTime());
         space.setClosingTime(dto.closingTime());
+        space.setMinCapacity(dto.minCapacity());
+        space.setMaxCapacity(dto.maxCapacity());
         space.setLocation(location);
         // Conservar propietario, actividad, publicación y catálogo. Los servicios tienen sus propias rutas.
     }
@@ -208,6 +214,24 @@ public class SpaceService {
         if (opening != null && minHours != null
                 && Duration.between(opening, closing).toMinutes() < minHours * 60L) {
             throw new InvalidDataException("El horario disponible es más corto que la duración mínima de reserva.");
+        }
+    }
+
+    private void validateCapacityRange(Integer minCapacity, Integer maxCapacity) {
+        if (minCapacity != null && minCapacity < 1) {
+            throw new InvalidDataException("La cantidad mínima informada debe ser de al menos 1 persona.");
+        }
+        if (maxCapacity != null && maxCapacity < 1) {
+            throw new InvalidDataException("El aforo máximo informado debe ser de al menos 1 persona.");
+        }
+        if (minCapacity != null && maxCapacity != null && minCapacity > maxCapacity) {
+            throw new InvalidDataException("La cantidad mínima no puede ser mayor que el aforo máximo.");
+        }
+    }
+
+    private void validateRequestedCapacity(Integer capacity) {
+        if (capacity != null && capacity < 1) {
+            throw new InvalidDataException("La cantidad de asistentes requerida debe ser de al menos 1 persona.");
         }
     }
 
@@ -281,6 +305,7 @@ public class SpaceService {
 
     //Este metodo maneja solo espacios activos
     public List<Space> findAllByFields(SpaceFilterDTO spaceFilterDTO){
+        validateRequestedCapacity(spaceFilterDTO.capacity());
         if((spaceFilterDTO.idConsumerOwner() != null) && !consumerService.existsById(spaceFilterDTO.idConsumerOwner())){
             throw new IdNotFoundException("el usuario",spaceFilterDTO.idConsumerOwner());
         }
@@ -295,7 +320,8 @@ public class SpaceService {
                 spaceFilterDTO.minPrice(),
                 spaceFilterDTO.maxPrice(),
                 spaceFilterDTO.nameSpace(),
-                spaceFilterDTO.idLocation());//Sigo filtrando por localizacion para poder filtrar por lugares como un shpping.
+                spaceFilterDTO.idLocation(),
+                spaceFilterDTO.capacity());//Sigo filtrando por localizacion para poder filtrar por lugares como un shpping.
 
         //Se hace un filtro por proximidad al usuario, solo si este mando latitud y longitud
         if(spaceFilterDTO.lat() != null && spaceFilterDTO.lng() != null){
@@ -314,6 +340,7 @@ public class SpaceService {
 
     //Este metodo considera espacios inactivos
     public List<Space> findAllByFieldsWithInactives(SpaceFilterDTO spaceFilterDTO){
+        validateRequestedCapacity(spaceFilterDTO.capacity());
         if((spaceFilterDTO.idConsumerOwner() != null) && !consumerService.existsById(spaceFilterDTO.idConsumerOwner())){
             throw new IdNotFoundException("el usuario",spaceFilterDTO.idConsumerOwner());
         }
@@ -328,7 +355,8 @@ public class SpaceService {
                 spaceFilterDTO.minPrice(),
                 spaceFilterDTO.maxPrice(),
                 spaceFilterDTO.nameSpace(),
-                spaceFilterDTO.idLocation());//Sigo filtrando por localizacion para poder filtrar por lugares como un shpping.
+                spaceFilterDTO.idLocation(),
+                spaceFilterDTO.capacity());//Sigo filtrando por localizacion para poder filtrar por lugares como un shpping.
 
         //Se hace un filtro por proximidad al usuario, solo si este mando latitud y longitud
         if(spaceFilterDTO.lat() != null && spaceFilterDTO.lng() != null){
@@ -354,6 +382,7 @@ public class SpaceService {
                 null,
                 null,
                 null,
+                null,
                 null
         );
 
@@ -370,7 +399,8 @@ public class SpaceService {
                 spaceFilterDTO.maxPrice(),
                 spaceFilterDTO.lat(),
                 spaceFilterDTO.lng(),
-                spaceFilterDTO.radious()
+                spaceFilterDTO.radious(),
+                spaceFilterDTO.capacity()
         );
 
         return withoutDeletedByOwner(findAllByFieldsWithInactives(auxDTO));
@@ -462,6 +492,7 @@ public class SpaceService {
 
     @Transactional
     public Space insertOwnedSpace(SpaceDTO spaceDTO) {
+        validateCapacityRange(spaceDTO.minCapacity(), spaceDTO.maxCapacity());
         validateReservationSettings(spaceDTO.minReservationHours(), spaceDTO.maxReservationHours(),
                 spaceDTO.openingTime(), spaceDTO.closingTime());
         Space space = new Space();
@@ -474,6 +505,8 @@ public class SpaceService {
         space.setMaxReservationHours(spaceDTO.maxReservationHours());
         space.setOpeningTime(spaceDTO.openingTime());
         space.setClosingTime(spaceDTO.closingTime());
+        space.setMinCapacity(spaceDTO.minCapacity());
+        space.setMaxCapacity(spaceDTO.maxCapacity());
         space.setIsActive(false); // Los espacios insertados por el dueño pasan a inactivos hasta que el admin los apruebe
         space.setDeactivationReason(ESpaceDeactivationReason.PENDING_APPROVAL);
 

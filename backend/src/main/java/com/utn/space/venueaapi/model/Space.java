@@ -37,6 +37,13 @@ public class Space {
     @Column(name = "floor")
     private Integer floor;
 
+    // Rango informativo de personas; no se usa para limitar reservas.
+    @Column(name = "min_capacity")
+    private Integer minCapacity;
+
+    @Column(name = "max_capacity")
+    private Integer maxCapacity;
+
     @Column(name = "name_space")
     private String nameSpace;
 

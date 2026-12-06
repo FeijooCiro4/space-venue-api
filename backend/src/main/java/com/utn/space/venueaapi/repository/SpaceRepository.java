@@ -66,6 +66,9 @@ public interface SpaceRepository extends JpaRepository<Space, Integer> {
             "( :maxPrice IS NULL OR s.basePrice <= :maxPrice ) AND " +
             "( :idConsumerOwner IS NULL OR s.consumerOwner.idConsumer = :idConsumerOwner ) AND " +
             "( :idLocation IS NULL OR s.location.idLocation = :idLocation ) AND " +
+            // Return spaces whose optional min/max range contains the requested number of attendees.
+            "( :capacity IS NULL OR (s.maxCapacity IS NOT NULL AND s.maxCapacity >= :capacity " +
+            "AND (s.minCapacity IS NULL OR s.minCapacity <= :capacity)) ) AND " +
             BOOKABLE //Este metodo solo busca espacios publicados (activos y con el dueño disponible)
 
     )
@@ -74,7 +77,8 @@ public interface SpaceRepository extends JpaRepository<Space, Integer> {
             @Param("minPrice") Double minPrice,
             @Param("maxPrice") Double maxPrice,
             @Param("nameSpace") String name_space, // <- Corregido a String
-            @Param("idLocation") Integer id_location
+            @Param("idLocation") Integer id_location,
+            @Param("capacity") Integer capacity
     );
 
     @Query("SELECT s FROM Space s WHERE " +
@@ -82,14 +86,18 @@ public interface SpaceRepository extends JpaRepository<Space, Integer> {
             "( :minPrice IS NULL OR s.basePrice >= :minPrice ) AND " +
             "( :maxPrice IS NULL OR s.basePrice <= :maxPrice ) AND " +
             "( :idConsumerOwner IS NULL OR s.consumerOwner.idConsumer = :idConsumerOwner ) AND " +
-            "( :idLocation IS NULL OR s.location.idLocation = :idLocation )" //Este metodo no filtra los inactivos
+            "( :idLocation IS NULL OR s.location.idLocation = :idLocation ) AND " +
+            // Return spaces whose optional min/max range contains the requested number of attendees.
+            "( :capacity IS NULL OR (s.maxCapacity IS NOT NULL AND s.maxCapacity >= :capacity " +
+            "AND (s.minCapacity IS NULL OR s.minCapacity <= :capacity)) )" //Este metodo no filtra los inactivos
     )
     List<Space> findAllByFieldsWithInactives(
             @Param("idConsumerOwner") Integer id_consumer_owner,
             @Param("minPrice") Double minPrice,
             @Param("maxPrice") Double maxPrice,
             @Param("nameSpace") String name_space,
-            @Param("idLocation") Integer id_location
+            @Param("idLocation") Integer id_location,
+            @Param("capacity") Integer capacity
     );
 
 

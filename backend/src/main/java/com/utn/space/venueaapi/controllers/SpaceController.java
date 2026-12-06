@@ -313,7 +313,11 @@ public class SpaceController {
             @io.swagger.v3.oas.annotations.parameters.RequestBody(
                     description = """
                 Filtros opcionales. Se pueden combinar: idConsumerOwner, idLocation,
-                nameSpace, minPrice, maxPrice, lat, lng y radious.
+                nameSpace, minPrice, maxPrice, lat, lng, radious y capacity.
+                capacity representa la cantidad de asistentes requerida; devuelve espacios cuyo rango informado la incluye.
+                El límite mínimo puede omitirse y se interpreta como sin mínimo declarado; el máximo debe estar informado para
+                coincidir cuando se aplica este filtro. Si se omite capacity, no se filtra por rango.
+                El dato es informativo: no cambia precios ni impide reservas.
                 La búsqueda por proximidad se aplica cuando se envían lat y lng;
                 si se omite radious, se usa un radio de 5 km.
                 """,
@@ -331,7 +335,8 @@ public class SpaceController {
                                   "maxPrice": 50000.0,
                                   "lat": -34.6037,
                                   "lng": -58.3816,
-                                  "radious": 5.0
+                                  "radious": 5.0,
+                                  "capacity": 80
                                 }
                                 """
                             )
@@ -353,7 +358,11 @@ public class SpaceController {
             @io.swagger.v3.oas.annotations.parameters.RequestBody(
                     description = """
                 Filtros opcionales. Se pueden combinar: idConsumerOwner, idLocation,
-                nameSpace, minPrice, maxPrice, lat, lng y radious.
+                nameSpace, minPrice, maxPrice, lat, lng, radious y capacity.
+                capacity representa la cantidad de asistentes requerida; devuelve espacios cuyo rango informado la incluye.
+                El límite mínimo puede omitirse y se interpreta como sin mínimo declarado; el máximo debe estar informado para
+                coincidir cuando se aplica este filtro. Si se omite capacity, no se filtra por rango.
+                El dato es informativo: no cambia precios ni impide reservas.
                 La búsqueda por proximidad se aplica cuando se envían lat y lng;
                 si se omite radious, se usa un radio de 5 km.
                 """,
@@ -391,7 +400,11 @@ public class SpaceController {
             @io.swagger.v3.oas.annotations.parameters.RequestBody(
                     description = """
                 Filtros opcionales. Se pueden combinar: idConsumerOwner, idLocation,
-                nameSpace, minPrice, maxPrice, lat, lng y radious.
+                nameSpace, minPrice, maxPrice, lat, lng, radious y capacity.
+                capacity representa la cantidad de asistentes requerida; devuelve espacios cuyo rango informado la incluye.
+                El límite mínimo puede omitirse y se interpreta como sin mínimo declarado; el máximo debe estar informado para
+                coincidir cuando se aplica este filtro. Si se omite capacity, no se filtra por rango.
+                El dato es informativo: no cambia precios ni impide reservas.
                 La búsqueda por proximidad se aplica cuando se envían lat y lng;
                 si se omite radious, se usa un radio de 5 km.
                 """,
