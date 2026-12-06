@@ -12,6 +12,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.mail.MailException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -92,6 +94,11 @@ public class NotificationService {
         Se marca como comentada ya que no tiene una funcion util
         */
         return notificationList;
+    }
+
+    //Versión paginada de las notificaciones del usuario logueado
+    public Page<Notification> listPageForConsumer(Pageable pageable){
+        return notificationRepository.findByConsumer_IdConsumer(consumerService.getLoggedConsumerId(), pageable);
     }
 
     public long countUnseenForConsumer() {

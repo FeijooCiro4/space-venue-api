@@ -1,5 +1,6 @@
 package com.utn.space.venueaapi.controllers;
 
+import com.utn.space.venueaapi.model.ESpaceDeactivationReason;
 import com.utn.space.venueaapi.model.flags.Create;
 import com.utn.space.venueaapi.model.flags.CreateAdmin;
 import com.utn.space.venueaapi.model.flags.Update;
@@ -15,7 +16,12 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
@@ -35,31 +41,42 @@ public class SpaceController {
     @GetMapping("/showinactives")
     @PreAuthorize("hasRole('ADMIN')")
     @Operation(
-            summary = "Busca TODOS los Espacios, incluidos los inactivos."
+            summary = "Lista paginada de TODOS los Espacios, incluidos los inactivos.",
+            description = """
+                    q busca coincidencias parciales en el nombre del espacio o en el nombre y apellido del dueño.
+                    active filtra por estado y reason por motivo de baja. Todos los filtros son opcionales.
+                    """
     )
     @SecurityRequirement(name = "bearerAuth")
-    public ResponseEntity<List<SpaceResponseDTO>> listSpaces(){
-        return ResponseEntity.ok(spaceService.findAll().stream().map(PublicSpaceMapper::toDto).toList());
+    public ResponseEntity<Page<SpaceResponseDTO>> listSpaces(
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) Boolean active,
+            @RequestParam(required = false) ESpaceDeactivationReason reason,
+            @ParameterObject @PageableDefault(size = 15, sort = "idSpace", direction = Sort.Direction.DESC) Pageable pageable){
+        return ResponseEntity.ok(spaceService.findAllForAdmin(q, active, reason, pageable).map(PublicSpaceMapper::toDto));
     }
 
     //Este listado no incluye espacios inactivos
     @GetMapping()
     @Operation(
-            summary = "Busca TODOS los Espacios disponibles."
+            summary = "Lista paginada de los Espacios disponibles.",
+            description = "Ejemplos: los 10 mejor reseñados con sort=rating,desc&size=10; los 10 más recientes con sort=publicationDate,desc&size=10."
     )
-    public ResponseEntity<List<SpaceResponseDTO>> listActiveSpaces(){
-        return ResponseEntity.ok(spaceService.findAllActives().stream().map(PublicSpaceMapper::toDto).toList());
+    public ResponseEntity<Page<SpaceResponseDTO>> listActiveSpaces(
+            @ParameterObject @PageableDefault(size = 12, sort = "idSpace", direction = Sort.Direction.DESC) Pageable pageable){
+        return ResponseEntity.ok(spaceService.findAllActives(pageable).map(PublicSpaceMapper::toDto));
     }
 
     //Muestro todos los espacios de un owner, incluyendo inactivos
     @GetMapping("/ownedspaces")
     @PreAuthorize("hasAnyRole('OFFERER', 'ADMIN')")
     @Operation(
-            summary = "Busca TODOS los Espacios del Usuario."
+            summary = "Lista paginada de los Espacios del Usuario (sin los que eliminó)."
     )
     @SecurityRequirement(name = "bearerAuth")
-    public ResponseEntity<List<SpaceResponseDTO>> findAllForOwner(){
-        return ResponseEntity.ok(spaceService.findAllForOwner().stream().map(PublicSpaceMapper::toDto).toList());
+    public ResponseEntity<Page<SpaceResponseDTO>> findAllForOwner(
+            @ParameterObject @PageableDefault(size = 10, sort = "idSpace", direction = Sort.Direction.DESC) Pageable pageable){
+        return ResponseEntity.ok(spaceService.findAllForOwner(pageable).map(PublicSpaceMapper::toDto));
     }
 
     @GetMapping("/{id}")
@@ -306,18 +323,64 @@ public class SpaceController {
 
     @PostMapping("/byfields")
     @Operation(
-            summary = "Busca TODOS los Espacios Filtrados.",
-            description = "Devuelve una lista Completa de Espacios Disponibles."
+            summary = "Lista paginada de Espacios disponibles filtrados.",
+            description = "Los filtros van en el body; page, size y sort (por ejemplo sort=basePrice,asc) en la URL."
     )
-    public ResponseEntity<List<SpaceResponseDTO>> findAllByFields(
+    public ResponseEntity<Page<SpaceResponseDTO>> findAllByFields(
             @io.swagger.v3.oas.annotations.parameters.RequestBody(
                     description = """
                 Filtros opcionales. Se pueden combinar: idConsumerOwner, idLocation,
-                nameSpace, minPrice, maxPrice, lat, lng, radious y capacity.
-                capacity representa la cantidad de asistentes requerida; devuelve espacios cuyo rango informado la incluye.
-                El límite mínimo puede omitirse y se interpreta como sin mínimo declarado; el máximo debe estar informado para
-                coincidir cuando se aplica este filtro. Si se omite capacity, no se filtra por rango.
-                El dato es informativo: no cambia precios ni impide reservas.
+                nameSpace, minPrice, maxPrice, minRating, lat, lng, radious y capacity.
+                capacity es la cantidad de asistentes requerida; devuelve espacios cuyo rango informado la incluye.
+                El mínimo puede omitirse y el máximo debe estar informado para coincidir con este filtro.
+                Si se omite capacity, no se filtra por aforo. El dato es informativo y no cambia precios ni bloquea reservas.
+                La búsqueda por proximidad se aplica cuando se envían lat y lng;
+                si se omite radious, se usa un radio de 5 km.
+                page, size y sort se envían como parámetros de URL.
+                """,
+                    required = true,
+                    content = @Content(
+                            schema = @Schema(implementation = SpaceFilterDTO.class),
+                            examples = @ExampleObject(
+                                    name = "Filtro por nombre, precio y proximidad",
+                                    value = """
+                                {
+                                  "idConsumerOwner": null,
+                                  "idLocation": null,
+                                  "nameSpace": "Salón",
+                                  "minPrice": 10000.0,
+                                  "maxPrice": 50000.0,
+                                  "lat": -34.6037,
+                                  "lng": -58.3816,
+                                  "radious": 5.0,
+                                  "minRating": null,
+                                  "capacity": 80
+                                }
+                                """
+                            )
+                    )
+            )
+            @Validated(Update.class)@RequestBody SpaceFilterDTO spaceFilterDTO,
+            @ParameterObject @PageableDefault(size = 12, sort = "idSpace", direction = Sort.Direction.DESC) Pageable pageable){
+        return ResponseEntity.ok(spaceService.findAllByFields(spaceFilterDTO, pageable).map(PublicSpaceMapper::toDto));
+    }
+
+    //Este metodo si va a mostrar los espacios no disponibles
+    @RequestMapping(value = "/byfields/showinactives", method = {RequestMethod.GET, RequestMethod.POST})
+    @PreAuthorize("hasRole('ADMIN')")
+    @Operation(
+            summary = "Busca TODOS los Espacios Filtrados. Funciona como GET Y POST para poder mandar el filtro en el body.",
+            description = "Busca TODOS los Espacios Filtrados incluido los inactivos."
+    )
+    @SecurityRequirement(name = "bearerAuth")
+    public ResponseEntity<List<SpaceResponseDTO>> findAllByFieldsWithInactives(
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    description = """
+                Filtros opcionales. Se pueden combinar: idConsumerOwner, idLocation,
+                nameSpace, minPrice, maxPrice, minRating, lat, lng, radious y capacity.
+                capacity es la cantidad de asistentes requerida; devuelve espacios cuyo rango informado la incluye.
+                El mínimo puede omitirse y el máximo debe estar informado para coincidir con este filtro.
+                Si se omite capacity, no se filtra por aforo. El dato es informativo y no cambia precios ni bloquea reservas.
                 La búsqueda por proximidad se aplica cuando se envían lat y lng;
                 si se omite radious, se usa un radio de 5 km.
                 """,
@@ -336,51 +399,8 @@ public class SpaceController {
                                   "lat": -34.6037,
                                   "lng": -58.3816,
                                   "radious": 5.0,
+                                  "minRating": null,
                                   "capacity": 80
-                                }
-                                """
-                            )
-                    )
-            )
-            @Validated(Update.class)@RequestBody SpaceFilterDTO spaceFilterDTO){
-        return ResponseEntity.ok(spaceService.findAllByFields(spaceFilterDTO).stream().map(PublicSpaceMapper::toDto).toList());
-    }
-
-    //Este metodo si va a mostrar los espacios no disponibles
-    @RequestMapping(value = "/byfields/showinactives", method = {RequestMethod.GET, RequestMethod.POST})
-    @PreAuthorize("hasRole('ADMIN')")
-    @Operation(
-            summary = "Busca TODOS los Espacios Filtrados. Funciona como GET Y POST para poder mandar el filtro en el body.",
-            description = "Busca TODOS los Espacios Filtrados incluido los inactivos."
-    )
-    @SecurityRequirement(name = "bearerAuth")
-    public ResponseEntity<List<SpaceResponseDTO>> findAllByFieldsWithInactives(
-            @io.swagger.v3.oas.annotations.parameters.RequestBody(
-                    description = """
-                Filtros opcionales. Se pueden combinar: idConsumerOwner, idLocation,
-                nameSpace, minPrice, maxPrice, lat, lng, radious y capacity.
-                capacity representa la cantidad de asistentes requerida; devuelve espacios cuyo rango informado la incluye.
-                El límite mínimo puede omitirse y se interpreta como sin mínimo declarado; el máximo debe estar informado para
-                coincidir cuando se aplica este filtro. Si se omite capacity, no se filtra por rango.
-                El dato es informativo: no cambia precios ni impide reservas.
-                La búsqueda por proximidad se aplica cuando se envían lat y lng;
-                si se omite radious, se usa un radio de 5 km.
-                """,
-                    required = true,
-                    content = @Content(
-                            schema = @Schema(implementation = SpaceFilterDTO.class),
-                            examples = @ExampleObject(
-                                    name = "Filtro por nombre, precio y proximidad",
-                                    value = """
-                                {
-                                  "idConsumerOwner": null,
-                                  "idLocation": null,
-                                  "nameSpace": "Salón",
-                                  "minPrice": 10000.0,
-                                  "maxPrice": 50000.0,
-                                  "lat": -34.6037,
-                                  "lng": -58.3816,
-                                  "radious": 5.0
                                 }
                                 """
                             )
@@ -400,11 +420,10 @@ public class SpaceController {
             @io.swagger.v3.oas.annotations.parameters.RequestBody(
                     description = """
                 Filtros opcionales. Se pueden combinar: idConsumerOwner, idLocation,
-                nameSpace, minPrice, maxPrice, lat, lng, radious y capacity.
-                capacity representa la cantidad de asistentes requerida; devuelve espacios cuyo rango informado la incluye.
-                El límite mínimo puede omitirse y se interpreta como sin mínimo declarado; el máximo debe estar informado para
-                coincidir cuando se aplica este filtro. Si se omite capacity, no se filtra por rango.
-                El dato es informativo: no cambia precios ni impide reservas.
+                nameSpace, minPrice, maxPrice, minRating, lat, lng, radious y capacity.
+                capacity es la cantidad de asistentes requerida; devuelve espacios cuyo rango informado la incluye.
+                El mínimo puede omitirse y el máximo debe estar informado para coincidir con este filtro.
+                Si se omite capacity, no se filtra por aforo. El dato es informativo y no cambia precios ni bloquea reservas.
                 La búsqueda por proximidad se aplica cuando se envían lat y lng;
                 si se omite radious, se usa un radio de 5 km.
                 """,
@@ -422,7 +441,9 @@ public class SpaceController {
                                   "maxPrice": 50000.0,
                                   "lat": -34.6037,
                                   "lng": -58.3816,
-                                  "radious": 5.0
+                                  "radious": 5.0,
+                                  "minRating": null,
+                                  "capacity": 80
                                 }
                                 """
                             )

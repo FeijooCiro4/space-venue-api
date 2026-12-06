@@ -10,6 +10,8 @@ import com.utn.space.venueaapi.repository.CommentRepository;
 import com.utn.space.venueaapi.model.LocationFloorCandidate;
 import com.utn.space.venueaapi.repository.SpaceRepository;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import org.springframework.security.access.AccessDeniedException;
@@ -48,8 +50,14 @@ public class SpaceService {
         return spaceRepository.findAll();
     }
 
-    public List<Space> findAllActives(){
-        return spaceRepository.findAllWithOutInactives();
+    public Page<Space> findAllActives(Pageable pageable){
+        return spaceRepository.findAllWithOutInactives(pageable);
+    }
+
+    //Panel del admin. active y reason son opcionales: reason filtra por motivo de baja
+    public Page<Space> findAllForAdmin(String q, Boolean active, ESpaceDeactivationReason reason, Pageable pageable){
+        String texto = (q == null || q.isBlank()) ? null : q.trim();
+        return spaceRepository.findAllForAdmin(texto, active, reason, pageable);
     }
 
     public Boolean existsById(Integer id){
@@ -304,7 +312,7 @@ public class SpaceService {
     }
 
     //Este metodo maneja solo espacios activos
-    public List<Space> findAllByFields(SpaceFilterDTO spaceFilterDTO){
+    public Page<Space> findAllByFields(SpaceFilterDTO spaceFilterDTO, Pageable pageable){
         validateRequestedCapacity(spaceFilterDTO.capacity());
         if((spaceFilterDTO.idConsumerOwner() != null) && !consumerService.existsById(spaceFilterDTO.idConsumerOwner())){
             throw new IdNotFoundException("el usuario",spaceFilterDTO.idConsumerOwner());
@@ -314,27 +322,24 @@ public class SpaceService {
             throw new IdNotFoundException("la ubicación",spaceFilterDTO.idLocation());
         }
 
-        //Filtro inicial de la base de datos
-        List<Space> spaces = spaceRepository.findAllByFields(
+        //La proximidad al usuario se filtra solo si mandó latitud y longitud.
+        //Si no encuentra un radio de filtrado en el DTO pongo 5Km de base
+        boolean nearby = spaceFilterDTO.lat() != null && spaceFilterDTO.lng() != null;
+        BigDecimal maxRadious = spaceFilterDTO.radious() != null ? spaceFilterDTO.radious() : new BigDecimal("5.0");
+
+        return spaceRepository.findAllByFields(
                 spaceFilterDTO.idConsumerOwner(),
                 spaceFilterDTO.minPrice(),
                 spaceFilterDTO.maxPrice(),
+                spaceFilterDTO.minRating(),
                 spaceFilterDTO.nameSpace(),
                 spaceFilterDTO.idLocation(),
-                spaceFilterDTO.capacity());//Sigo filtrando por localizacion para poder filtrar por lugares como un shpping.
-
-        //Se hace un filtro por proximidad al usuario, solo si este mando latitud y longitud
-        if(spaceFilterDTO.lat() != null && spaceFilterDTO.lng() != null){
-            //Si no encuentra un radio de filtrado en el DTO pongo 5Km de base
-            BigDecimal maxRadious = spaceFilterDTO.radious() != null ? spaceFilterDTO.radious() : new BigDecimal("5.0");
-            //Se usa isSpaceNearBy para filtrar la lista de espacios, primero filtro los espacios que tengan datos de ubicacion incompletos para evitar errores
-            spaces = spaces.stream()
-                    .filter(space ->space.getLocation()!= null && space.getLocation().getLatitude() != null && space.getLocation().getLongitude() != null)
-                    .filter(space -> locationService.isSpaceNearby(spaceFilterDTO.lat(),spaceFilterDTO.lng(),maxRadious,space))
-                    .toList();
-        }
-
-        return spaces;
+                spaceFilterDTO.capacity(),
+                nearby,
+                nearby ? spaceFilterDTO.lat() : BigDecimal.ZERO,
+                nearby ? spaceFilterDTO.lng() : BigDecimal.ZERO,
+                maxRadious,
+                pageable);
     }
 
 
@@ -354,6 +359,7 @@ public class SpaceService {
                 spaceFilterDTO.idConsumerOwner(),
                 spaceFilterDTO.minPrice(),
                 spaceFilterDTO.maxPrice(),
+                spaceFilterDTO.minRating(),
                 spaceFilterDTO.nameSpace(),
                 spaceFilterDTO.idLocation(),
                 spaceFilterDTO.capacity());//Sigo filtrando por localizacion para poder filtrar por lugares como un shpping.
@@ -372,21 +378,8 @@ public class SpaceService {
         return spaces;
     }
 
-    public List<Space> findAllForOwner(){
-        Integer loggedOwnerId = consumerService.getLoggedConsumerId();
-        SpaceFilterDTO auxDTO = new SpaceFilterDTO(
-                loggedOwnerId,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null,
-                null
-        );
-
-        return withoutDeletedByOwner(findAllByFieldsWithInactives(auxDTO));
+    public Page<Space> findAllForOwner(Pageable pageable){
+        return spaceRepository.findOwnedNotDeleted(consumerService.getLoggedConsumerId(), pageable);
     }
 
     public List<Space> findAllByFieldsForOwner(SpaceFilterDTO spaceFilterDTO){
@@ -400,6 +393,7 @@ public class SpaceService {
                 spaceFilterDTO.lat(),
                 spaceFilterDTO.lng(),
                 spaceFilterDTO.radious(),
+                spaceFilterDTO.minRating(),
                 spaceFilterDTO.capacity()
         );
 

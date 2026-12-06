@@ -23,7 +23,12 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -180,10 +185,18 @@ public class ReservationController {
     })
     @SecurityRequirement(name = "bearerAuth")
     @PreAuthorize("hasAnyRole('CLIENT', 'OFFERER', 'ADMIN')")
-    public ResponseEntity<List<Reservation>> findAllForCurrentConsumer() {
+    public ResponseEntity<Page<Reservation>> findAllForCurrentConsumer(
+            @RequestParam(required = false) ReservationStatus status,
+            @Parameter(description = "Día que ocupa la reserva (yyyy-MM-dd)")
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+            @Parameter(description = "Busca en el título, en el nombre del espacio o por número de reserva (#12 o 12)")
+            @RequestParam(required = false) String q,
+            @Parameter(description = "true: primero las que no terminaron (la más próxima arriba) y después las pasadas. Ignora sort")
+            @RequestParam(defaultValue = "false") boolean upcomingFirst,
+            @ParameterObject @PageableDefault(size = 10, sort = "id", direction = Sort.Direction.DESC) Pageable pageable) {
         return ResponseEntity
                 .status(HttpStatus.OK)
-                .body(reservationService.findAllForLoggedConsumer());
+                .body(reservationService.findAllForLoggedConsumer(status, date, q, upcomingFirst, pageable));
     }
 
     @GetMapping("/{id}")
@@ -216,10 +229,19 @@ public class ReservationController {
             summary = "Busca reservas de un espacio.",
             description = "En base al ID de un espacio, devuelve todas las reservas asociadas a ese espacio (siempre y cuando el usuario actual en sesión sea el dueño de ese espacio)."
     )
-    public ResponseEntity<List<Reservation>> findAllBySpaceId(@Parameter(description = "ID del Espacio") @PathVariable Integer idSpace) {
+    public ResponseEntity<Page<Reservation>> findAllBySpaceId(
+            @Parameter(description = "ID del Espacio") @PathVariable Integer idSpace,
+            @RequestParam(required = false) ReservationStatus status,
+            @Parameter(description = "Día que ocupa la reserva (yyyy-MM-dd)")
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+            @Parameter(description = "Busca en el título, en el nombre del espacio o por número de reserva (#12 o 12)")
+            @RequestParam(required = false) String q,
+            @Parameter(description = "true: primero las que no terminaron (la más próxima arriba) y después las pasadas. Ignora sort")
+            @RequestParam(defaultValue = "false") boolean upcomingFirst,
+            @ParameterObject @PageableDefault(size = 10, sort = "id", direction = Sort.Direction.DESC) Pageable pageable) {
         return ResponseEntity
                 .status(HttpStatus.OK)
-                .body(reservationService.findAllBySpaceId(idSpace));
+                .body(reservationService.findAllBySpaceId(idSpace, status, date, q, upcomingFirst, pageable));
     }
 
     @GetMapping("/space/{idSpace}/calendar")
@@ -449,14 +471,15 @@ public class ReservationController {
             summary = "Lista las reservas de los espacios del usuario autenticado",
             description = "Devuelve las reservas de todos los espacios del dueño logueado. Todos los filtros son opcionales."
     )
-    public ResponseEntity<List<Reservation>> findOwnerReservations(
+    public ResponseEntity<Page<Reservation>> findOwnerReservations(
             @RequestParam(required = false) Integer idSpace,
             @RequestParam(required = false) ReservationStatus status,
             @RequestParam(required = false) String title,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+            @ParameterObject @PageableDefault(size = 10) Pageable pageable) {
         return ResponseEntity
                 .status(HttpStatus.OK)
-                .body(reservationService.findOwnerReservations(idSpace, status, title, date));
+                .body(reservationService.findOwnerReservations(idSpace, status, title, date, pageable));
     }
 
 

@@ -16,7 +16,8 @@ public record SpaceFilterDTO(
         Double maxPrice,
         BigDecimal lat, //Latitud del usuario
         BigDecimal lng, //Longitud del usuario
-        BigDecimal radious,// Radio de busqueda
+        BigDecimal radious, // Radio de busqueda
+        Double minRating, // Calificación promedio mínima
         @Positive(groups = Update.class)
         @Schema(description = "Cantidad de asistentes requerida; devuelve espacios cuyo rango informado la incluye.", example = "80")
         Integer capacity)

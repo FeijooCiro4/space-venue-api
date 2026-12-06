@@ -4,12 +4,18 @@ import com.utn.space.venueaapi.model.ECommentStatus;
 import com.utn.space.venueaapi.model.records.CommentDTO;
 import com.utn.space.venueaapi.service.CommentService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
@@ -180,10 +186,14 @@ public class CommentController {
     @GetMapping("/byspaceid/{id}")
     @Operation(
             summary = "Busca TODOS los Comentarios de un espacio.",
-            description = "Devuelve una lista Completa de Comentarios por el id del espacio."
+            description = "Lista paginada de los Comentarios activos del espacio. score filtra por puntaje exacto y username por coincidencia parcial. Orden por defecto: los más nuevos primero (por ejemplo sort=score,desc para cambiarlo)."
     )
-    public ResponseEntity<List<CommentDTO>> findAllBySpaceId(@PathVariable Integer id){
-        return ResponseEntity.ok(commentService.findAllBySpaceId(id));
+    public ResponseEntity<Page<CommentDTO>> findAllBySpaceId(
+            @PathVariable Integer id,
+            @RequestParam(required = false) Byte score,
+            @RequestParam(required = false) String username,
+            @ParameterObject @PageableDefault(size = 5, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable){
+        return ResponseEntity.ok(commentService.findAllBySpaceId(id, score, username, pageable));
     }
 
     @GetMapping("/byconsumerid/{id}")
@@ -192,10 +202,17 @@ public class CommentController {
             description = "Un administrador recibe todos los comentarios del usuario, incluidos los desactivados y los de espacios desactivados (spaceActive = false). El resto de los usuarios recibe solo los comentarios activos de espacios activos."
     )
     @SecurityRequirement(name = "bearerAuth")
-    public ResponseEntity<List<CommentDTO>> findAllByConsumerId(@PathVariable Integer id, Authentication authentication){
+    public ResponseEntity<Page<CommentDTO>> findAllByConsumerId(
+            @PathVariable Integer id,
+            @Parameter(description = "Solo para administradores: true = activos, false = desactivados, vacío = todos")
+            @RequestParam(required = false) Boolean active,
+            @RequestParam(required = false) Byte score,
+            @RequestParam(required = false) String username,
+            @ParameterObject @PageableDefault(size = 5, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable,
+            Authentication authentication){
         boolean isAdmin = authentication != null && authentication.getAuthorities().stream()
                 .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
-        return ResponseEntity.ok(commentService.findAllByConsumerId(id, isAdmin));
+        return ResponseEntity.ok(commentService.findAllByConsumerId(id, isAdmin, active, score, username, pageable));
     }
 
     @GetMapping("/byspaceid/{id}/deactivated")

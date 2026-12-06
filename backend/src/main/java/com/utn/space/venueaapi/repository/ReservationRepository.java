@@ -2,6 +2,8 @@ package com.utn.space.venueaapi.repository;
 
 import com.utn.space.venueaapi.model.Reservation;
 import com.utn.space.venueaapi.model.ReservationStatus;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import jakarta.persistence.LockModeType;
@@ -120,15 +122,56 @@ WHERE r.space.consumerOwner.idConsumer = :idOwner
   AND LOWER(r.title) LIKE LOWER(CONCAT('%', :title, '%'))
   AND (:from    IS NULL OR r.untilDate > :from)
   AND (:to      IS NULL OR r.fromDate  < :to)
-ORDER BY r.fromDate DESC
+ORDER BY r.fromDate DESC, r.id DESC
 """)
-    List<Reservation> findOwnerReservations(
+    Page<Reservation> findOwnerReservations(
             @Param("idOwner") Integer idOwner,
             @Param("idSpace") Integer idSpace,
             @Param("status") ReservationStatus status,
             @Param("title") String title,
             @Param("from") LocalDateTime from,
-            @Param("to") LocalDateTime to);
+            @Param("to") LocalDateTime to,
+            Pageable pageable);
+
+    // "Mis reservas" (idConsumer) o reservas de un espacio (idSpace): el servicio siempre manda uno de los dos.
+    // Filtros opcionales: estado, día que ocupa la reserva [from, to) y texto (título, nombre del espacio o número)
+    String LIST_FILTERS = """
+            SELECT r FROM Reservation r
+            WHERE (:idConsumer IS NULL OR r.consumer.idConsumer = :idConsumer)
+              AND (:idSpace IS NULL OR r.space.idSpace = :idSpace)
+              AND (:status IS NULL OR r.status = :status)
+              AND (:from IS NULL OR (r.untilDate > :from AND r.fromDate < :to))
+              AND (:text IS NULL
+                   OR LOWER(r.title) LIKE LOWER(CONCAT('%', :text, '%'))
+                   OR LOWER(r.space.nameSpace) LIKE LOWER(CONCAT('%', :text, '%'))
+                   OR CAST(r.id AS String) = :text)
+            """;
+
+    // El orden llega en el Pageable (sort=id,desc, sort=finalPrice,desc, etc.)
+    @Query(LIST_FILTERS)
+    Page<Reservation> findPage(@Param("idConsumer") Integer idConsumer,
+                               @Param("idSpace") Integer idSpace,
+                               @Param("status") ReservationStatus status,
+                               @Param("from") LocalDateTime from,
+                               @Param("to") LocalDateTime to,
+                               @Param("text") String text,
+                               Pageable pageable);
+
+    // Mismos filtros con orden fijo: primero las que no terminaron (la más próxima arriba)
+    // y después las pasadas (la más reciente arriba)
+    @Query(LIST_FILTERS + """
+            ORDER BY CASE WHEN r.untilDate >= :now THEN 0 ELSE 1 END,
+                     CASE WHEN r.untilDate >= :now THEN r.fromDate END ASC,
+                     r.fromDate DESC, r.id DESC
+            """)
+    Page<Reservation> findPageUpcomingFirst(@Param("idConsumer") Integer idConsumer,
+                                            @Param("idSpace") Integer idSpace,
+                                            @Param("status") ReservationStatus status,
+                                            @Param("from") LocalDateTime from,
+                                            @Param("to") LocalDateTime to,
+                                            @Param("text") String text,
+                                            @Param("now") LocalDateTime now,
+                                            Pageable pageable);
 
     // Reservas aceptadas por el dueño que el cliente no pagó a tiempo
     @Query("""
