@@ -3,6 +3,7 @@ package com.utn.space.venueaapi.service;
 import com.utn.space.venueaapi.exceptions.IdNotFoundException;
 import com.utn.space.venueaapi.exceptions.NameNotFoundException;
 import com.utn.space.venueaapi.model.Consumer;
+import com.utn.space.venueaapi.model.EDeactivationReason;
 import com.utn.space.venueaapi.model.Credential;
 import com.utn.space.venueaapi.model.records.ConsumerFilterDTO;
 import com.utn.space.venueaapi.repository.ConsumerRepository;
@@ -11,6 +12,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -42,13 +45,18 @@ public class ConsumerService {
         return consumerRepository.findByUsername(username).orElseThrow(() -> new NameNotFoundException("No se encontró el usuario buscado."));
     }
 
-    public List<Consumer> findAllByfields(ConsumerFilterDTO consumerFilterDTO){
+    //active filtra por estado de la cuenta y reason por motivo de baja (ambos opcionales)
+    public Page<Consumer> findAllByfields(ConsumerFilterDTO consumerFilterDTO, Boolean active, EDeactivationReason reason,
+                                          Pageable pageable){
         return consumerRepository.findAllByFilters(
                 consumerFilterDTO.firstname(),
                 consumerFilterDTO.lastname(),
                 consumerFilterDTO.email(),
                 consumerFilterDTO.phone(),
-                consumerFilterDTO.username());
+                consumerFilterDTO.username(),
+                active,
+                reason,
+                pageable);
     }
 
     public Boolean existByEmail(String email){

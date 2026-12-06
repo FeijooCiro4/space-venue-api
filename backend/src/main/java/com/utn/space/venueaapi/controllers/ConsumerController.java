@@ -2,6 +2,7 @@ package com.utn.space.venueaapi.controllers;
 
 import com.utn.space.venueaapi.exceptions.InvalidDataException;
 import com.utn.space.venueaapi.model.Consumer;
+import com.utn.space.venueaapi.model.EDeactivationReason;
 import com.utn.space.venueaapi.model.Credential;
 import com.utn.space.venueaapi.model.ERoles;
 import com.utn.space.venueaapi.model.records.AccountImpactDTO;
@@ -23,7 +24,12 @@ import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.AllArgsConstructor;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -159,11 +165,11 @@ public class ConsumerController {
     @RequestMapping(value = "/usuarios/byfields", method = {RequestMethod.GET, RequestMethod.POST})
     @PreAuthorize("hasRole('ADMIN')")
     @Operation(
-            summary = "Busca los Usuarios por atributos.",
-            description = "Crea una lista de usuario que cumplen con los atributos dados."
+            summary = "Lista paginada de Usuarios filtrados por atributos.",
+            description = "Los filtros de texto van en el body; active, reason, page, size y sort en la URL. Orden por defecto: los más nuevos primero."
     )
     @SecurityRequirement(name = "bearerAuth")
-    public ResponseEntity<List<Consumer>> findAllByFields(
+    public ResponseEntity<Page<Consumer>> findAllByFields(
             @io.swagger.v3.oas.annotations.parameters.RequestBody(
                     description = "Filtros de búsqueda. Los campos en null se ignoran. Nombre, apellido, email y username buscan coincidencias parciales; el teléfono, exacta",
                     required = true,
@@ -182,8 +188,11 @@ public class ConsumerController {
                                     """)
                     )
             )
-            @RequestBody ConsumerFilterDTO consumerFilterDTO){
-        return ResponseEntity.ok(consumerService.findAllByfields(consumerFilterDTO));
+            @RequestBody ConsumerFilterDTO consumerFilterDTO,
+            @RequestParam(required = false) Boolean active,
+            @RequestParam(required = false) EDeactivationReason reason,
+            @ParameterObject @PageableDefault(size = 15, sort = "idConsumer", direction = Sort.Direction.DESC) Pageable pageable){
+        return ResponseEntity.ok(consumerService.findAllByfields(consumerFilterDTO, active, reason, pageable));
     }
 
     @DeleteMapping("/usuarios/{id}")

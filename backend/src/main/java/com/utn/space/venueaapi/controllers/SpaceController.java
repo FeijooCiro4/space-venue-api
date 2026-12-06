@@ -1,5 +1,6 @@
 package com.utn.space.venueaapi.controllers;
 
+import com.utn.space.venueaapi.model.ESpaceDeactivationReason;
 import com.utn.space.venueaapi.model.flags.Create;
 import com.utn.space.venueaapi.model.flags.CreateAdmin;
 import com.utn.space.venueaapi.model.flags.Update;
@@ -15,7 +16,12 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
@@ -35,31 +41,42 @@ public class SpaceController {
     @GetMapping("/showinactives")
     @PreAuthorize("hasRole('ADMIN')")
     @Operation(
-            summary = "Busca TODOS los Espacios, incluidos los inactivos."
+            summary = "Lista paginada de TODOS los Espacios, incluidos los inactivos.",
+            description = """
+                    q busca coincidencias parciales en el nombre del espacio o en el nombre y apellido del dueño.
+                    active filtra por estado y reason por motivo de baja. Todos los filtros son opcionales.
+                    """
     )
     @SecurityRequirement(name = "bearerAuth")
-    public ResponseEntity<List<SpaceResponseDTO>> listSpaces(){
-        return ResponseEntity.ok(spaceService.findAll().stream().map(PublicSpaceMapper::toDto).toList());
+    public ResponseEntity<Page<SpaceResponseDTO>> listSpaces(
+            @RequestParam(required = false) String q,
+            @RequestParam(required = false) Boolean active,
+            @RequestParam(required = false) ESpaceDeactivationReason reason,
+            @ParameterObject @PageableDefault(size = 15, sort = "idSpace", direction = Sort.Direction.DESC) Pageable pageable){
+        return ResponseEntity.ok(spaceService.findAllForAdmin(q, active, reason, pageable).map(PublicSpaceMapper::toDto));
     }
 
     //Este listado no incluye espacios inactivos
     @GetMapping()
     @Operation(
-            summary = "Busca TODOS los Espacios disponibles."
+            summary = "Lista paginada de los Espacios disponibles.",
+            description = "Ejemplos: los 10 mejor reseñados con sort=rating,desc&size=10; los 10 más recientes con sort=publicationDate,desc&size=10."
     )
-    public ResponseEntity<List<SpaceResponseDTO>> listActiveSpaces(){
-        return ResponseEntity.ok(spaceService.findAllActives().stream().map(PublicSpaceMapper::toDto).toList());
+    public ResponseEntity<Page<SpaceResponseDTO>> listActiveSpaces(
+            @ParameterObject @PageableDefault(size = 12, sort = "idSpace", direction = Sort.Direction.DESC) Pageable pageable){
+        return ResponseEntity.ok(spaceService.findAllActives(pageable).map(PublicSpaceMapper::toDto));
     }
 
     //Muestro todos los espacios de un owner, incluyendo inactivos
     @GetMapping("/ownedspaces")
     @PreAuthorize("hasAnyRole('OFFERER', 'ADMIN')")
     @Operation(
-            summary = "Busca TODOS los Espacios del Usuario."
+            summary = "Lista paginada de los Espacios del Usuario (sin los que eliminó)."
     )
     @SecurityRequirement(name = "bearerAuth")
-    public ResponseEntity<List<SpaceResponseDTO>> findAllForOwner(){
-        return ResponseEntity.ok(spaceService.findAllForOwner().stream().map(PublicSpaceMapper::toDto).toList());
+    public ResponseEntity<Page<SpaceResponseDTO>> findAllForOwner(
+            @ParameterObject @PageableDefault(size = 10, sort = "idSpace", direction = Sort.Direction.DESC) Pageable pageable){
+        return ResponseEntity.ok(spaceService.findAllForOwner(pageable).map(PublicSpaceMapper::toDto));
     }
 
     @GetMapping("/{id}")
@@ -306,14 +323,14 @@ public class SpaceController {
 
     @PostMapping("/byfields")
     @Operation(
-            summary = "Busca TODOS los Espacios Filtrados.",
-            description = "Devuelve una lista Completa de Espacios Disponibles."
+            summary = "Lista paginada de Espacios disponibles filtrados.",
+            description = "Los filtros van en el body; page, size y sort (por ejemplo sort=basePrice,asc) en la URL."
     )
-    public ResponseEntity<List<SpaceResponseDTO>> findAllByFields(
+    public ResponseEntity<Page<SpaceResponseDTO>> findAllByFields(
             @io.swagger.v3.oas.annotations.parameters.RequestBody(
                     description = """
                 Filtros opcionales. Se pueden combinar: idConsumerOwner, idLocation,
-                nameSpace, minPrice, maxPrice, lat, lng y radious.
+                nameSpace, minPrice, maxPrice, minRating, lat, lng y radious.
                 La búsqueda por proximidad se aplica cuando se envían lat y lng;
                 si se omite radious, se usa un radio de 5 km.
                 """,
@@ -331,14 +348,16 @@ public class SpaceController {
                                   "maxPrice": 50000.0,
                                   "lat": -34.6037,
                                   "lng": -58.3816,
-                                  "radious": 5.0
+                                  "radious": 5.0,
+                                  "minRating": null
                                 }
                                 """
                             )
                     )
             )
-            @Validated(Update.class)@RequestBody SpaceFilterDTO spaceFilterDTO){
-        return ResponseEntity.ok(spaceService.findAllByFields(spaceFilterDTO).stream().map(PublicSpaceMapper::toDto).toList());
+            @Validated(Update.class)@RequestBody SpaceFilterDTO spaceFilterDTO,
+            @ParameterObject @PageableDefault(size = 12, sort = "idSpace", direction = Sort.Direction.DESC) Pageable pageable){
+        return ResponseEntity.ok(spaceService.findAllByFields(spaceFilterDTO, pageable).map(PublicSpaceMapper::toDto));
     }
 
     //Este metodo si va a mostrar los espacios no disponibles
@@ -353,7 +372,7 @@ public class SpaceController {
             @io.swagger.v3.oas.annotations.parameters.RequestBody(
                     description = """
                 Filtros opcionales. Se pueden combinar: idConsumerOwner, idLocation,
-                nameSpace, minPrice, maxPrice, lat, lng y radious.
+                nameSpace, minPrice, maxPrice, minRating, lat, lng y radious.
                 La búsqueda por proximidad se aplica cuando se envían lat y lng;
                 si se omite radious, se usa un radio de 5 km.
                 """,
@@ -371,7 +390,8 @@ public class SpaceController {
                                   "maxPrice": 50000.0,
                                   "lat": -34.6037,
                                   "lng": -58.3816,
-                                  "radious": 5.0
+                                  "radious": 5.0,
+                                  "minRating": null
                                 }
                                 """
                             )
@@ -391,7 +411,7 @@ public class SpaceController {
             @io.swagger.v3.oas.annotations.parameters.RequestBody(
                     description = """
                 Filtros opcionales. Se pueden combinar: idConsumerOwner, idLocation,
-                nameSpace, minPrice, maxPrice, lat, lng y radious.
+                nameSpace, minPrice, maxPrice, minRating, lat, lng y radious.
                 La búsqueda por proximidad se aplica cuando se envían lat y lng;
                 si se omite radious, se usa un radio de 5 km.
                 """,
@@ -409,7 +429,8 @@ public class SpaceController {
                                   "maxPrice": 50000.0,
                                   "lat": -34.6037,
                                   "lng": -58.3816,
-                                  "radious": 5.0
+                                  "radious": 5.0,
+                                  "minRating": null
                                 }
                                 """
                             )

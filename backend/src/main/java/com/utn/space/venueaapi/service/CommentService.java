@@ -15,6 +15,8 @@ import com.utn.space.venueaapi.service.mappers.CommentMapper;
 import jakarta.transaction.Transactional;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -202,24 +204,30 @@ public class CommentService {
         commentRepository.save(commentToInsert);
     }
 
-    public List<CommentDTO> findAllBySpaceId(Integer spaceId){
+    public Page<CommentDTO> findAllBySpaceId(Integer spaceId, Byte score, String username, Pageable pageable){
         if(!spaceService.existsByIdIncludingInactive(spaceId)){
             throw new IdNotFoundException("el espacio", spaceId);
         }
-        List<Comment> commentList = commentRepository.findAllBySpaceIdSpace(spaceId);
-        return commentList.stream().map(comment -> CommentMapper.mapToDTO(comment)).toList();
+        return commentRepository.findPageBySpaceIdSpace(spaceId, score, blankToNull(username), pageable)
+                .map(CommentMapper::mapToDTO);
     }
 
     //El admin ve todos los comentarios del usuario (desactivados y de espacios desactivados incluidos);
     //el resto, solo los comentarios activos de espacios activos
-    public List<CommentDTO> findAllByConsumerId(Integer consumerId, boolean isAdmin){
+    //active solo lo usa el admin (el resto siempre recibe los activos)
+    public Page<CommentDTO> findAllByConsumerId(Integer consumerId, boolean isAdmin, Boolean active, Byte score,
+                                                String username, Pageable pageable){
         if(!consumerService.existsById(consumerId)){
             throw new IdNotFoundException("el usuario", consumerId);
         }
-        List<Comment> commentList = isAdmin
-                ? commentRepository.findAllByConsumerIncludingInactiveSpaces(consumerId)
-                : commentRepository.findAllByConsumerIdConsumer(consumerId);
-        return commentList.stream().map(comment -> CommentMapper.mapToDTO(comment)).toList();
+        Page<Comment> comments = isAdmin
+                ? commentRepository.findAllByConsumerIncludingInactiveSpaces(consumerId, active, score, blankToNull(username), pageable)
+                : commentRepository.findAllByConsumerIdConsumer(consumerId, score, blankToNull(username), pageable);
+        return comments.map(CommentMapper::mapToDTO);
+    }
+
+    private static String blankToNull(String text){
+        return (text == null || text.isBlank()) ? null : text.trim();
     }
 
     public List<CommentDTO> findDeactivatedCommentsBySpaceId(Integer spaceId){
