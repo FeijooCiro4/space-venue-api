@@ -26,7 +26,8 @@ public final class PublicSpaceMapper {
                 space.isOwnerPaymentReady(),
                 space.getServices() == null ? List.of() : space.getServices().stream()
                         .map(item -> new SpaceResponseDTO.PublicService(item.getId(), item.getDescription(), item.getPrice(), item.getIsActive(), item.getMaxQuantity()))
-                        .toList());
+                        .toList(),
+                space.getMinCapacity(), space.getMaxCapacity());
     }
 
     //Los espacios eliminados por el dueño antes de que existiera el motivo solo tienen deletedByOwner

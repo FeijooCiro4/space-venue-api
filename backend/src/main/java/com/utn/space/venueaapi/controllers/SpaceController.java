@@ -330,9 +330,13 @@ public class SpaceController {
             @io.swagger.v3.oas.annotations.parameters.RequestBody(
                     description = """
                 Filtros opcionales. Se pueden combinar: idConsumerOwner, idLocation,
-                nameSpace, minPrice, maxPrice, minRating, lat, lng y radious.
+                nameSpace, minPrice, maxPrice, minRating, lat, lng, radious y capacity.
+                capacity es la cantidad de asistentes requerida; devuelve espacios cuyo rango informado la incluye.
+                El mínimo puede omitirse y el máximo debe estar informado para coincidir con este filtro.
+                Si se omite capacity, no se filtra por aforo. El dato es informativo y no cambia precios ni bloquea reservas.
                 La búsqueda por proximidad se aplica cuando se envían lat y lng;
                 si se omite radious, se usa un radio de 5 km.
+                page, size y sort se envían como parámetros de URL.
                 """,
                     required = true,
                     content = @Content(
@@ -349,7 +353,8 @@ public class SpaceController {
                                   "lat": -34.6037,
                                   "lng": -58.3816,
                                   "radious": 5.0,
-                                  "minRating": null
+                                  "minRating": null,
+                                  "capacity": 80
                                 }
                                 """
                             )
@@ -372,7 +377,10 @@ public class SpaceController {
             @io.swagger.v3.oas.annotations.parameters.RequestBody(
                     description = """
                 Filtros opcionales. Se pueden combinar: idConsumerOwner, idLocation,
-                nameSpace, minPrice, maxPrice, minRating, lat, lng y radious.
+                nameSpace, minPrice, maxPrice, minRating, lat, lng, radious y capacity.
+                capacity es la cantidad de asistentes requerida; devuelve espacios cuyo rango informado la incluye.
+                El mínimo puede omitirse y el máximo debe estar informado para coincidir con este filtro.
+                Si se omite capacity, no se filtra por aforo. El dato es informativo y no cambia precios ni bloquea reservas.
                 La búsqueda por proximidad se aplica cuando se envían lat y lng;
                 si se omite radious, se usa un radio de 5 km.
                 """,
@@ -391,7 +399,8 @@ public class SpaceController {
                                   "lat": -34.6037,
                                   "lng": -58.3816,
                                   "radious": 5.0,
-                                  "minRating": null
+                                  "minRating": null,
+                                  "capacity": 80
                                 }
                                 """
                             )
@@ -411,7 +420,10 @@ public class SpaceController {
             @io.swagger.v3.oas.annotations.parameters.RequestBody(
                     description = """
                 Filtros opcionales. Se pueden combinar: idConsumerOwner, idLocation,
-                nameSpace, minPrice, maxPrice, minRating, lat, lng y radious.
+                nameSpace, minPrice, maxPrice, minRating, lat, lng, radious y capacity.
+                capacity es la cantidad de asistentes requerida; devuelve espacios cuyo rango informado la incluye.
+                El mínimo puede omitirse y el máximo debe estar informado para coincidir con este filtro.
+                Si se omite capacity, no se filtra por aforo. El dato es informativo y no cambia precios ni bloquea reservas.
                 La búsqueda por proximidad se aplica cuando se envían lat y lng;
                 si se omite radious, se usa un radio de 5 km.
                 """,
@@ -430,7 +442,8 @@ public class SpaceController {
                                   "lat": -34.6037,
                                   "lng": -58.3816,
                                   "radious": 5.0,
-                                  "minRating": null
+                                  "minRating": null,
+                                  "capacity": 80
                                 }
                                 """
                             )

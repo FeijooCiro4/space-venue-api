@@ -4,6 +4,7 @@ import com.utn.space.venueaapi.model.flags.Create;
 import com.utn.space.venueaapi.model.flags.CreateAdmin;
 import com.utn.space.venueaapi.model.flags.CreateOwned;
 import com.utn.space.venueaapi.model.flags.Update;
+import com.utn.space.venueaapi.model.flags.UpdateAdmin;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -71,5 +72,13 @@ public record SpaceDTO(
         Boolean active,
 
         @Schema(description = "Servicios para creación. Cada servicio acepta maxQuantity opcional (1 = no acumulable). En edición se conserva el catálogo; usar sus rutas específicas.")
-        List<ServiceItemDTO> services
+        List<ServiceItemDTO> services,
+
+        @Positive(groups = {Create.class, CreateAdmin.class, Update.class, UpdateAdmin.class})
+        @Schema(description = "Cantidad mínima informativa de personas admitidas. No modifica el precio ni bloquea reservas.", example = "10")
+        Integer minCapacity,
+
+        @Positive(groups = {Create.class, CreateAdmin.class, Update.class, UpdateAdmin.class})
+        @Schema(description = "Aforo máximo informativo de personas del espacio. No modifica el precio ni bloquea reservas.", example = "100")
+        Integer maxCapacity
 ) {}
