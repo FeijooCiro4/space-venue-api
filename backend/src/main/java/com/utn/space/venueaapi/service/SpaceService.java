@@ -519,6 +519,9 @@ public class SpaceService {
                 if (sDto.price() == null || sDto.price().signum() < 0) {
                     throw new InvalidDataException("El precio de un servicio no puede ser negativo.");
                 }
+                if (sDto.description() != null && sDto.description().length() > 255) {
+                    throw new InvalidDataException("La descripción del servicio no puede superar los 255 caracteres.");
+                }
                 if (sDto.maxQuantity() != null && (sDto.maxQuantity() < 1 || sDto.maxQuantity() > 99)) {
                     throw new InvalidDataException("La cantidad máxima de un servicio debe estar entre 1 y 99.");
                 }
