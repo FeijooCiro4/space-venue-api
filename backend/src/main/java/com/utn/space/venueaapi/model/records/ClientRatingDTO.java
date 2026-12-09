@@ -50,6 +50,10 @@ public record ClientRatingDTO(
 
         @Null(groups = {Create.class, Update.class}, message = "Las fechas las asigna el servidor")
         @Schema(description = "Fecha de última modificación", accessMode = Schema.AccessMode.READ_ONLY)
-        LocalDateTime updatedAt
+        LocalDateTime updatedAt,
+
+        @Null(groups = {Create.class, Update.class}, message = "El estado lo asigna el servidor")
+        @Schema(description = "Indica si la calificación está activa (false = dada de baja)", accessMode = Schema.AccessMode.READ_ONLY)
+        Boolean isActive
 ) {
 }

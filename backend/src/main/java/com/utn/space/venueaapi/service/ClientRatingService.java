@@ -7,16 +7,18 @@ import com.utn.space.venueaapi.model.Consumer;
 import com.utn.space.venueaapi.model.Reservation;
 import com.utn.space.venueaapi.model.ReservationStatus;
 import com.utn.space.venueaapi.model.records.ClientRatingDTO;
+import com.utn.space.venueaapi.model.records.ClientRatingSummaryDTO;
 import com.utn.space.venueaapi.repository.ClientRatingRepository;
 import com.utn.space.venueaapi.repository.ReservationRepository;
 import jakarta.transaction.Transactional;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
-import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -121,21 +123,47 @@ public class ClientRatingService {
     }
 
     /**
-     * Lista calificaciones activas del oferente autenticado y, opcionalmente, las filtra por cliente.
-     * Los administradores pueden consultar todas las calificaciones o filtrar por cliente.
+     * Lista paginada de las calificaciones de un cliente.
+     * El oferente ve solo las activas que hizo sobre reservas de sus espacios; el administrador ve las de
+     * todos los oferentes y puede filtrar por estado (active null = activas y dadas de baja).
      */
-    public List<ClientRatingDTO> findForOwner(Integer clientId) {
+    public Page<ClientRatingDTO> findForOwner(Integer clientId, Boolean active, Byte score, Pageable pageable) {
         if (isAdmin()) {
-            return clientRatingRepository.findActiveForOffererAndClient(null, clientId)
-                    .stream()
-                    .map(this::map)
-                    .toList();
+            return clientRatingRepository.findPageForClient(clientId, null, active, score, pageable).map(this::map);
         }
         Integer offererId = consumerService.getLoggedConsumerId();
-        return clientRatingRepository.findActiveForOffererAndClient(offererId, clientId)
-                .stream()
-                .map(this::map)
-                .toList();
+        return clientRatingRepository.findPageForClient(clientId, offererId, true, score, pageable).map(this::map);
+    }
+
+    /**
+     //Promedio y cantidad de calificaciones activas del cliente, con el mismo alcance que el listado.
+     */
+    public ClientRatingSummaryDTO summaryForOwner(Integer clientId) {
+        Integer offererId = isAdmin() ? null : consumerService.getLoggedConsumerId();
+        return new ClientRatingSummaryDTO(
+                clientRatingRepository.averageActiveScore(clientId, offererId),
+                clientRatingRepository.countActive(clientId, offererId)
+        );
+    }
+
+    /**
+     Reactiva una calificación dada de baja (solo administradores, lo controla el endpoint).
+     */
+    @Transactional
+    public void activate(Integer idClientRating) {
+        ClientRating rating = clientRatingRepository.findById(idClientRating)
+                .orElseThrow(() -> new IdNotFoundException("la calificación privada", idClientRating));
+        if (Boolean.TRUE.equals(rating.getIsActive())) {
+            throw new InvalidDataException("La calificación ya se encuentra activa.");
+        }
+        // Se mantiene la regla de una calificación activa por cliente y espacio
+        if (clientRatingRepository.existsActiveByClientAndSpace(
+                rating.getClient().getIdConsumer(),
+                rating.getReservation().getSpace().getIdSpace())) {
+            throw new InvalidDataException("Ya hay otra calificación activa para este cliente en este espacio.");
+        }
+        rating.setIsActive(true);
+        clientRatingRepository.save(rating);
     }
 
     /**
@@ -242,7 +270,8 @@ public class ClientRatingService {
                 rating.getScore(),
                 rating.getPrivateComment(),
                 rating.getCreatedAt(),
-                rating.getUpdatedAt()
+                rating.getUpdatedAt(),
+                rating.getIsActive()
         );
     }
 }

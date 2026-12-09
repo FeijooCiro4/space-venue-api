@@ -3,11 +3,11 @@ package com.utn.space.venueaapi.controllers;
 import com.utn.space.venueaapi.model.flags.Create;
 import com.utn.space.venueaapi.model.flags.Update;
 import com.utn.space.venueaapi.model.records.ClientRatingDTO;
+import com.utn.space.venueaapi.model.records.ClientRatingSummaryDTO;
 import com.utn.space.venueaapi.model.records.MessageResponseDTO;
 import com.utn.space.venueaapi.service.ClientRatingService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
-import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -16,13 +16,17 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import org.springdoc.core.annotations.ParameterObject;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.PageableDefault;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.List;
 
 @RestController
 @RequestMapping("/api/reservations")
@@ -196,25 +200,65 @@ public class ClientRatingController {
     @PreAuthorize("hasAnyRole('OFFERER', 'ADMIN')")
     @SecurityRequirement(name = "bearerAuth")
     @Operation(
-            summary = "Listar calificaciones privadas accesibles al dueño",
+            summary = "Listar (paginado) las calificaciones privadas de un cliente",
             description = """
-                    Devuelve las calificaciones activas de las reservas de espacios del oferente
-                    autenticado. Se puede filtrar por el identificador del cliente calificado.
-                    Los administradores pueden consultar todas las calificaciones o filtrarlas
-                    por cliente.
+                    Devuelve las calificaciones activas que el oferente autenticado hizo sobre el cliente.
+                    Los administradores ven las de todos los oferentes y pueden filtrar por estado con
+                    'active' (sin el parámetro: activas y dadas de baja). Se puede filtrar por puntuación
+                    y ordenar con sort (por ejemplo sort=score,desc). Por defecto, las más nuevas primero.
                     """
     )
     @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "Lista de calificaciones privadas",
-                    content = @Content(array = @ArraySchema(
-                            schema = @Schema(implementation = ClientRatingDTO.class)
-                    ))),
+            @ApiResponse(responseCode = "200", description = "Página de calificaciones privadas"),
             @ApiResponse(responseCode = "401", description = "Se requiere autenticación"),
             @ApiResponse(responseCode = "403", description = "El usuario no tiene el rol requerido")
     })
-    public ResponseEntity<List<ClientRatingDTO>> findForOwner(
+    public ResponseEntity<Page<ClientRatingDTO>> findForOwner(
             @Parameter(description = "Identificador del cliente cuyas calificaciones se consultan.", example = "42")
+            @PathVariable Integer idClient,
+            @Parameter(description = "Solo administradores: true = activas, false = dadas de baja, vacío = todas")
+            @RequestParam(required = false) Boolean active,
+            @Parameter(description = "Filtra por puntuación exacta (1 a 5)", example = "5")
+            @RequestParam(required = false) Byte score,
+            @ParameterObject @PageableDefault(size = 5, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable) {
+        return ResponseEntity.ok(clientRatingService.findForOwner(idClient, active, score, pageable));
+    }
+
+
+    ///----------------------------------------------------------------------------------------------------------------------------------------------------------
+    @GetMapping("/{idClient}/ratings/summary")
+    @PreAuthorize("hasAnyRole('OFFERER', 'ADMIN')")
+    @SecurityRequirement(name = "bearerAuth")
+    @Operation(
+            summary = "Promedio y cantidad de calificaciones de un cliente",
+            description = "Usa el mismo alcance que el listado: el oferente, las suyas; el administrador, las de todos. Solo cuenta las activas."
+    )
+    public ResponseEntity<ClientRatingSummaryDTO> summaryForOwner(
+            @Parameter(description = "Identificador del cliente", example = "42")
             @PathVariable Integer idClient) {
-        return ResponseEntity.ok(clientRatingService.findForOwner(idClient));
+        return ResponseEntity.ok(clientRatingService.summaryForOwner(idClient));
+    }
+
+
+    ///----------------------------------------------------------------------------------------------------------------------------------------------------------
+    @PutMapping("/client-rating/{idClientRating}/activate")
+    @PreAuthorize("hasRole('ADMIN')")
+    @SecurityRequirement(name = "bearerAuth")
+    @Operation(
+            summary = "Reactivar una calificación privada",
+            description = "Solo administradores. Vuelve a activar una calificación dada de baja, si el cliente no tiene otra activa en ese espacio."
+    )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Calificación reactivada",
+                    content = @Content(schema = @Schema(implementation = MessageResponseDTO.class))),
+            @ApiResponse(responseCode = "400", description = "Ya estaba activa o el cliente tiene otra activa en el mismo espacio"),
+            @ApiResponse(responseCode = "403", description = "Solo un administrador puede reactivarla"),
+            @ApiResponse(responseCode = "404", description = "No se encontró la calificación")
+    })
+    public ResponseEntity<MessageResponseDTO> activate(
+            @Parameter(description = "Identificador de la calificación privada", example = "8")
+            @PathVariable Integer idClientRating) {
+        clientRatingService.activate(idClientRating);
+        return ResponseEntity.ok(new MessageResponseDTO("Calificación privada reactivada."));
     }
 }
