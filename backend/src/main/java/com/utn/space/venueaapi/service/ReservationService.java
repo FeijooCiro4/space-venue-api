@@ -177,8 +177,8 @@ public class ReservationService {
                 .filter(other -> Boolean.TRUE.equals(other.getIsActive()))
                 .filter(other -> other.getStatus() != ReservationStatus.CANCELLED
                         && other.getStatus() != ReservationStatus.REJECTED)
-                .noneMatch(other -> !other.getFromDate().isAfter(until.plusMinutes(space.getBufferTime()))
-                        && !other.getUntilDate().plusMinutes(space.getBufferTime()).isBefore(from));
+                .noneMatch(other -> other.getFromDate().isBefore(until.plusMinutes(space.getBufferTime()))
+                        && other.getUntilDate().plusMinutes(space.getBufferTime()).isAfter(from));
     }
 
     // Usar dentro de una transacción. Refrescar evita reutilizar la entidad leída
