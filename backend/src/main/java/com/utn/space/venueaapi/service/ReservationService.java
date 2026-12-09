@@ -284,6 +284,7 @@ public class ReservationService {
         Space space = spaceService.findByIdForUpdate(dto.idSpace());
         Consumer client = consumerService.findById(consumerService.getLoggedConsumerId());
         validateBooking(client, space, dto.fromDate(), dto.untilDate(), null);
+        validateAcceptableStart(dto.fromDate());
         validateReservationRules(space, dto.fromDate(), dto.untilDate());
         // El servidor decide identidad, estado y actividad, incluso si el DTO trae esos campos.
         Reservation reservation = new Reservation();
@@ -321,6 +322,7 @@ public class ReservationService {
         Space target = spaceService.findByIdForUpdate(Math.max(oldSpaceId, dto.idSpace()));
         if (!target.getIdSpace().equals(dto.idSpace())) target = spaceService.findById(dto.idSpace());
         validateBooking(reservation.getConsumer(), target, dto.fromDate(), dto.untilDate(), reservation.getId());
+        validateAcceptableStart(dto.fromDate());
         validateReservationRules(target, dto.fromDate(), dto.untilDate());
         applyDetails(reservation, dto, target);
         return reservationRepository.save(reservation);
@@ -361,6 +363,16 @@ public class ReservationService {
             throw new InvalidReservationException("Ya no se puede aceptar esta reserva: el cliente tiene que poder pagarla hasta 2 horas antes del inicio.");
         }
         return deadline.withNano(0);
+    }
+
+    // Una reserva que empieza antes de esto ya no se podría aceptar (ver paymentDeadline),
+    // así que se rechaza al crearla o editarla en lugar de dejarla TENTATIVE hasta que venza.
+    private void validateAcceptableStart(LocalDateTime fromDate) {
+        LocalDateTime earliest = AppClock.now().plus(PAYMENT_CUTOFF_BEFORE_START).plus(MIN_PAYMENT_WINDOW);
+        if (fromDate.isBefore(earliest)) {
+            throw new InvalidReservationException("La reserva tiene que empezar al menos 2 h 15 min después de ahora, "
+                    + "para que el dueño pueda aceptarla y haya tiempo de pagarla.");
+        }
     }
 
     @Transactional(isolation = Isolation.READ_COMMITTED)
