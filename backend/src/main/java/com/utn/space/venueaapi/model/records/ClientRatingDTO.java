@@ -10,6 +10,8 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
+import java.time.LocalDateTime;
+
 @Schema(description = "Calificación privada realizada por un oferente sobre el cliente de una reserva")
 public record ClientRatingDTO(
         @Null(groups = Create.class, message = "El identificador no debe enviarse al crear una calificación")
@@ -40,6 +42,14 @@ public record ClientRatingDTO(
 
         @Size(max = 500, groups = {Create.class, Update.class}, message = "El comentario privado no puede superar los 500 caracteres")
         @Schema(description = "Comentario privado")
-        String privateComment
+        String privateComment,
+
+        @Null(groups = {Create.class, Update.class}, message = "Las fechas las asigna el servidor")
+        @Schema(description = "Fecha de creación", accessMode = Schema.AccessMode.READ_ONLY)
+        LocalDateTime createdAt,
+
+        @Null(groups = {Create.class, Update.class}, message = "Las fechas las asigna el servidor")
+        @Schema(description = "Fecha de última modificación", accessMode = Schema.AccessMode.READ_ONLY)
+        LocalDateTime updatedAt
 ) {
 }

@@ -240,7 +240,9 @@ public class ClientRatingService {
                 clientName,
                 rating.getOfferer().getIdConsumer(),
                 rating.getScore(),
-                rating.getPrivateComment()
+                rating.getPrivateComment(),
+                rating.getCreatedAt(),
+                rating.getUpdatedAt()
         );
     }
 }
