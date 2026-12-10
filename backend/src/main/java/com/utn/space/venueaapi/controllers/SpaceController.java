@@ -19,6 +19,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springdoc.core.annotations.ParameterObject;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.web.PageableDefault;
@@ -77,6 +78,18 @@ public class SpaceController {
     public ResponseEntity<Page<SpaceResponseDTO>> findAllForOwner(
             @ParameterObject @PageableDefault(size = 10, sort = "idSpace", direction = Sort.Direction.DESC) Pageable pageable){
         return ResponseEntity.ok(spaceService.findAllForOwner(pageable).map(PublicSpaceMapper::toDto));
+    }
+
+    @GetMapping("/featured")
+    @Operation(
+            summary = "Lista los espacios destacados.",
+            description = "Devuelve los espacios disponibles ordenados por un puntaje que combina rating y cantidad de reseñas (promedio bayesiano). Solo incluye espacios con rating mayor a 4.4 y al menos una reseña."
+    )
+    public ResponseEntity<Page<SpaceResponseDTO>> listFeaturedSpaces(){
+        List<SpaceResponseDTO> content = spaceService.findFeatured().stream()
+                .map(PublicSpaceMapper::toDto)
+                .toList();
+        return ResponseEntity.ok(new PageImpl<>(content));
     }
 
     @GetMapping("/{id}")

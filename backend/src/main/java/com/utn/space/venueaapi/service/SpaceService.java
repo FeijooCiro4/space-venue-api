@@ -10,6 +10,7 @@ import com.utn.space.venueaapi.repository.CommentRepository;
 import com.utn.space.venueaapi.model.LocationFloorCandidate;
 import com.utn.space.venueaapi.repository.SpaceRepository;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import jakarta.persistence.EntityManager;
@@ -23,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.LocalTime;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 
@@ -45,6 +47,17 @@ public class SpaceService {
     @Autowired
     ReservationClosureService reservationClosureService;
 
+    @Value("${app.featured.size:10}")
+    private int featuredSize;
+    @Value("${app.featured.min-rating:4.4}")
+    private double featuredMinRating;
+    @Value("${app.featured.default-average-rating:4.0}")
+    private double featuredDefaultAverageRating;
+    @Value("${app.featured.min-confidence-reviews:3}")
+    private int featuredMinConfidenceReviews;
+    @Value("${app.featured.max-confidence-reviews:30}")
+    private int featuredMaxConfidenceReviews;
+
 
     public List<Space> findAll(){
         return spaceRepository.findAll();
@@ -52,6 +65,85 @@ public class SpaceService {
 
     public Page<Space> findAllActives(Pageable pageable){
         return spaceRepository.findAllWithOutInactives(pageable);
+    }
+
+    /**
+     * Devuelve los espacios destacados ordenados por promedio bayesiano:
+     * score = (v / (v + m)) * R + (m / (v + m)) * C, donde R es el rating del espacio,
+     * v su cantidad de reseñas, C el promedio global ponderado y m el peso de confianza.
+     * m es dinámico (mediana de reseñas acotada entre piso y techo) para adaptarse al
+     * volumen real de reseñas de la plataforma sin que espacios con 1 reseña superen a otros muy validados.
+     */
+    public List<Space> findFeatured() {
+        if (featuredSize <= 0) {
+            return List.of();
+        }
+        List<Space> candidates = spaceRepository.findFeaturedCandidates(featuredMinRating);
+        if (candidates.isEmpty()) {
+            return List.of();
+        }
+
+        List<SpaceRatingStats> stats = spaceRepository.findRatingStatsOfBookableWithReviews();
+        double globalAverage = calculateGlobalAverage(stats);
+        double confidenceWeight = calculateConfidenceWeight(stats);
+
+        Comparator<Space> featuredComparator = Comparator
+                .comparingDouble((Space s) -> bayesianScore(s.getRating(), safeCommentCount(s), confidenceWeight, globalAverage))
+                .reversed()
+                .thenComparing(this::safeCommentCount, Comparator.reverseOrder())
+                .thenComparing(Space::getIdSpace, Comparator.nullsLast(Comparator.reverseOrder()));
+
+        return candidates.stream()
+                .sorted(featuredComparator)
+                .limit(featuredSize)
+                .toList();
+    }
+
+    private double calculateGlobalAverage(List<SpaceRatingStats> stats) {
+        double weightedSum = 0;
+        long totalReviews = 0;
+        for (SpaceRatingStats stat : stats) {
+            Integer count = stat.getCommentCount();
+            if (count != null && count > 0) {
+                weightedSum += stat.getRating() * count;
+                totalReviews += count;
+            }
+        }
+        return totalReviews > 0 ? weightedSum / totalReviews : featuredDefaultAverageRating;
+    }
+
+    private double calculateConfidenceWeight(List<SpaceRatingStats> stats) {
+        int minConfidence = Math.max(1, featuredMinConfidenceReviews);
+        int maxConfidence = Math.max(minConfidence, featuredMaxConfidenceReviews);
+
+        List<Integer> sortedCounts = stats.stream()
+                .map(SpaceRatingStats::getCommentCount)
+                .filter(count -> count != null && count > 0)
+                .sorted()
+                .toList();
+
+        if (sortedCounts.isEmpty()) {
+            return minConfidence;
+        }
+
+        int size = sortedCounts.size();
+        double median = (size % 2 == 1)
+                ? sortedCounts.get(size / 2)
+                : (sortedCounts.get(size / 2 - 1) + sortedCounts.get(size / 2)) / 2.0;
+
+        return Math.max(minConfidence, Math.min(maxConfidence, median));
+    }
+
+    private double bayesianScore(double rating, int commentCount, double confidenceWeight, double globalAverage) {
+        double denominator = commentCount + confidenceWeight;
+        if (denominator <= 0) {
+            return globalAverage;
+        }
+        return (commentCount / denominator) * rating + (confidenceWeight / denominator) * globalAverage;
+    }
+
+    private int safeCommentCount(Space space) {
+        return space.getCommentCount() != null ? space.getCommentCount() : 0;
     }
 
     //Panel del admin. active y reason son opcionales: reason filtra por motivo de baja

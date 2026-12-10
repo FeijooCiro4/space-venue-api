@@ -3,6 +3,7 @@ package com.utn.space.venueaapi.repository;
 import com.utn.space.venueaapi.model.LocationFloorCandidate;
 import com.utn.space.venueaapi.model.ESpaceDeactivationReason;
 import com.utn.space.venueaapi.model.Space;
+import com.utn.space.venueaapi.model.SpaceRatingStats;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -153,4 +154,12 @@ public interface SpaceRepository extends JpaRepository<Space, Integer> {
 
     @Query("SELECT COUNT(s) > 0 FROM Space s WHERE s.idSpace = :idSpace AND " + BOOKABLE)
     boolean existsBookableById(@Param("idSpace") Integer idSpace);
+
+    // Estadísticas de rating y reseñas de espacios reservables con al menos una reseña para el ranking bayesiano
+    @Query("SELECT s.rating AS rating, s.commentCount AS commentCount FROM Space s WHERE s.commentCount > 0 AND " + BOOKABLE)
+    List<SpaceRatingStats> findRatingStatsOfBookableWithReviews();
+
+    // Candidatos a espacios destacados; el ordenamiento por puntaje bayesiano se resuelve en SpaceService
+    @Query("SELECT s FROM Space s WHERE s.commentCount > 0 AND s.rating > :minRating AND " + BOOKABLE)
+    List<Space> findFeaturedCandidates(@Param("minRating") double minRating);
 }

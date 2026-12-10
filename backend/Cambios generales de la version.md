@@ -191,3 +191,13 @@ del oferente autenticado. Cada cliente puede tener una única calificación acti
 si la calificación anterior fue dada de baja lógicamente, puede crear otra. Las calificaciones
 tienen puntuación de 1 a 5 y comentario privado opcional de hasta 500 caracteres. El administrador
 puede consultar las calificaciones y modificar o eliminar cualquiera.
+
+## Espacios destacados
+
+Se agregó el endpoint público `GET /api/spaces/featured`, que devuelve los espacios reservables
+destacados (formato `{content, page}`) con `rating > 4.4` y al menos una reseña, ordenados por
+promedio bayesiano `score = (v / (v + m)) * R + (m / (v + m)) * C` (desempate por `commentCount`
+y luego `idSpace` descendente). `C` es el promedio global ponderado por reseñas y `m` es la mediana
+dinámica de reseñas acotada entre `app.featured.min-confidence-reviews` y
+`app.featured.max-confidence-reviews`.
+
