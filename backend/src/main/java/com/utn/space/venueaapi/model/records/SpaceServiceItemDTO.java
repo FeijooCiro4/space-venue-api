@@ -8,6 +8,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.PositiveOrZero;
+import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
 
@@ -18,6 +19,7 @@ public record SpaceServiceItemDTO(
         Integer id,
 
         @NotBlank(groups = {Create.class, Update.class})
+        @Size(max = 255, groups = {Create.class, Update.class}, message = "La descripción del servicio no puede superar los 255 caracteres")
         @Schema(description = "Descripcion del Servicio", example = "Globos Inflables")
         String description,
 
