@@ -1,234 +1,370 @@
 # Space&Venue - API REST Backend
 
-## 1. Información del Sistema
+## 1. Información del sistema
 
-- **Nombre**: Space&Venue (API Backend).
-- **Tipo de sistema**: Servidor API RESTful sin estado (*stateless*).
-- **Carácter del proyecto**: Proyecto Académico Integrador desarrollado para las asignaturas “Gestión de Desarrollo de Software” y “Programación IV” de la Universidad Tecnológica Nacional (UTN FRMDP), cursada 2026.
-- **Descripción**: Plataforma web para conectar propietarios de espacios ociosos con clientes que buscan locaciones para eventos breves. El producto está orientado a usos de menos de 24 horas.
-- **Problema que soluciona**: La baja monetización de espacios subutilizados y la falta de una oferta transparente para alquileres temporales sin contratos de larga estancia.
-- **Visión y objetivos**: Proveer una API segura y mantenible para administrar usuarios, espacios, servicios, reservas, pagos y notificaciones, con reglas de disponibilidad y control de concurrencia.
+- **Nombre:** Space&Venue (API backend).
+- **Tipo:** API REST HTTP stateless desarrollada con Spring Boot.
+- **Contexto:** Proyecto académico integrador de la carrera TUP en la UTN FRMDP, desarrollado durante la cursada de 2026.
+- **Objetivo:** Conectar propietarios de espacios subutilizados con clientes que necesitan locaciones temporales para eventos de menos de 24 horas.
+- **Backend:** aplicación Maven independiente dentro de `backend/`.
+- **Base local:** `http://localhost:8080/api`.
 
-El backend vive en `backend/` y se ejecuta como una aplicación Spring Boot independiente. La URL base local es `http://localhost:8080/api`.
+## 2. Reglas de negocio
 
-## 2. Reglas de Negocio y Decisiones de Arquitectura
+- Cada reserva debe durar estrictamente menos de 24 horas.
+- Un cliente no puede reservar un espacio propio.
+- Las reservas activas en estado `TENTATIVE`, `PENDING_PAYMENT`, `CONFIRMED`, `IN_PROGRESS` o `COMPLETED` ocupan el calendario. `REJECTED` y `CANCELLED` no bloquean disponibilidad.
+- `bufferTime` se expresa en minutos y se aplica antes y después de cada reserva al comprobar solapamientos.
+- El precio se calcula en el servidor a partir del precio horario del espacio, la duración y los servicios seleccionados.
+- Al contratar un servicio se congelan su descripción y precio en `ServiceSelected`; cambios posteriores del catálogo no alteran el importe contratado.
+- Una nueva reserva queda `TENTATIVE`.
+- El oferente acepta una reserva y esta pasa a `PENDING_PAYMENT`, con un plazo de pago de hasta 24 horas o hasta dos horas antes del inicio del evento, lo que ocurra primero.
+- Al confirmar el pago, la reserva pasa a `CONFIRMED`. Si vence el plazo de pago, pasa a `CANCELLED` con motivo `PAYMENT_EXPIRED`.
+- Los demás estados de cancelación son `CLIENT`, `OWNER`, `EXPIRED`, `PLATFORM` y `PAYMENT_REJECTED`, aunque este último se conserva únicamente por compatibilidad histórica.
+- Las reservas pagadas pueden registrar porcentaje e importe de reintegro. El reembolso real se solicita a Mercado Pago y se reintenta si falla.
+- Los pagos confirmados por webhook o sincronización tienen la misma validez; un retorno exitoso del navegador no confirma por sí solo un pago.
 
-- **Duración del evento**: El requisito funcional del producto es que cada evento dure estrictamente menos de 24 horas.
-- **Bloqueo de autorreserva**: El cliente que solicita la reserva no puede ser el propietario del espacio; la comprobación se realiza en el servicio de reservas.
-- **Disponibilidad y concurrencia**: Las reservas activas en estado `TENTATIVE`, `CONFIRMED`, `IN_PROGRESS` o `COMPLETED` ocupan el calendario. La creación y las operaciones que cambian disponibilidad bloquean las entidades necesarias para serializar solicitudes concurrentes. Las reservas `REJECTED` o `CANCELLED` no bloquean el horario.
-- **Buffer time**: `bufferTime` se expresa en minutos y se aplica antes y después de una reserva al comprobar solapamientos, para evitar eventos consecutivos sin intervalo de preparación.
-- **Tarifas de servicios**: Al seleccionar un servicio para una reserva, el backend copia la tarifa vigente a `priceAtReservation` y congela también su descripción. Los cambios posteriores del catálogo no modifican lo ya contratado. El precio total se calcula en servidor a partir de la tarifa horaria del espacio, la duración y los adicionales.
-- **Flujo de reservas**: Una solicitud nueva queda en estado `TENTATIVE`; el oferente puede confirmarla o rechazarla. El checkout de Mercado Pago se habilita para reservas confirmadas. La aplicación registra pagos y reembolsos, pero una cancelación con reintegro pendiente no implica que el dinero se reembolse automáticamente (esto debido a que la implementación de Mercado Pago no forma parte del MVP del proyecto, por lo que no se tomará como funcionalidad dentro de la primera versión).
-- **Arquitectura de seguridad**: Spring Security usa sesiones `STATELESS` y autenticación mediante JWT firmado con HMAC-SHA256 (`HS256`), con vigencia de 10 horas. `JWT_SECRET_BASE64` debe contener una clave Base64 estable de al menos 32 bytes aleatorios. El logout registra la huella del token y su vencimiento en `revoked_tokens`; la lista de revocación persiste en MySQL y se comparte entre instancias que usan la misma base y clave.
-- **Contraseñas y privacidad**: Las contraseñas se almacenan con BCrypt. Los DTO públicos de espacios limitan los datos del propietario; las credenciales y los datos de contacto no forman parte del catálogo público.
+### Política global de cancelación y reembolsos
 
-## 3. Convenciones de Programación y Guía de Estilo (Spring Boot 2026)
+| Situación | Reembolso |
+| --- | --- |
+| Sin pago aprobado | No aplica |
+| Cancelación del dueño o plataforma | 100% |
+| Cancelación del cliente con al menos 7 días de anticipación | 100% |
+| Cancelación del cliente con al menos 48 horas de anticipación | 50% |
+| Cancelación del cliente con menos de 48 horas | 0% |
 
-- **DTO (Data Transfer Object)**: Los DTO desacoplan el contrato HTTP de las entidades JPA. Se utilizan registros y clases específicas para solicitudes, respuestas, filtros y errores; no se deben exponer entidades ni credenciales en nuevas rutas públicas.
-- **Arquitectura en capas**: `Controller → Service → Repository → Database`. Los controladores traducen HTTP, los servicios aplican reglas y transacciones, los repositorios encapsulan persistencia y JPA administra el mapeo relacional.
-- **Validación y errores**: Se usan Jakarta Validation y excepciones de dominio. `GlobalExceptionHandler`, anotado con `@RestControllerAdvice`, normaliza errores en `ErrorResponseDTO`; Spring Security también responde con estados 401/403. Los éxitos pueden ser JSON, texto plano o cuerpo vacío según la operación.
-- **Autorización**: Se combina la configuración global de rutas con `@EnableMethodSecurity`, anotaciones `@PreAuthorize` y verificaciones de titularidad/propiedad. Las comprobaciones de permisos deben basarse en la identidad autenticada y en los datos persistidos, no en identificadores confiados del cuerpo.
-- **Persistencia**: El esquema se mapea en entidades JPA con relaciones explícitas. La configuración actual utiliza `spring.jpa.hibernate.ddl-auto=update`; no equivale a un sistema versionado de migraciones.
+Los tiempos se calculan contra `fromDate` en hora argentina mediante `AppClock`. Al cancelar una reserva pagada se guardan `refundPercentage`, `refundAmount` y `refundPending`.
 
-## 4. Roles del Sistema y Matriz de Permisos
+## 3. Arquitectura y convenciones
 
-Los nombres exactos del enum de roles son `ROLE_CLIENT`, `ROLE_OFFERER` y `ROLE_ADMIN`. La autorización se valida además por propiedad o titularidad cuando corresponde.
+- Capas: `Controller → Service → Repository → JPA/MySQL`.
+- Spring Security mantiene sesiones `STATELESS` y utiliza JWT Bearer firmado con HS256.
+- Los DTO desacoplan las entidades JPA del contrato HTTP. Las rutas públicas no exponen credenciales ni datos de contacto privados.
+- Las validaciones usan Jakarta Validation y excepciones de dominio normalizadas por `GlobalExceptionHandler`.
+- Spring Security produce respuestas JSON normalizadas para errores 401 y 403.
+- `@EnableMethodSecurity`, `@PreAuthorize` y verificaciones de titularidad protegen las operaciones sensibles.
+- Las contraseñas se almacenan con BCrypt.
+- El esquema se administra con `spring.jpa.hibernate.ddl-auto=update`; no es un sistema de migraciones versionado.
+- Las operaciones sensibles bloquean entidades o reservas para evitar conflictos concurrentes.
+- `spring.jpa.open-in-view=false` está habilitado para evitar conexiones JDBC retenidas por el stream SSE de notificaciones.
+- Las fechas de negocio se procesan con una configuración compartida de reloj en hora argentina.
+
+## 4. Roles y permisos
+
+Los nombres persistidos son `ROLE_CLIENT`, `ROLE_OFFERER` y `ROLE_ADMIN`.
 
 | Actor | Permisos principales |
 | --- | --- |
-| Público / anónimo | Consultar espacios y fichas, buscar por filtros, leer imágenes y reseñas públicas, acceder a OpenAPI/Swagger, registrar una cuenta e iniciar sesión. |
-| Cliente (`ROLE_CLIENT`) | Gestionar su perfil y sus reservas, solicitar y cancelar reservas propias, iniciar el pago de una reserva confirmada propia, administrar servicios seleccionados de sus reservas y crear/editar sus reseñas conforme a las validaciones del servicio. |
-| Oferente (`ROLE_OFFERER`) | Crear, consultar y modificar sus espacios; administrar los servicios de esos espacios e imágenes; consultar reservas recibidas y confirmar, rechazar o completar las que le pertenecen. La propiedad se comprueba en servidor. |
-| Administrador (`ROLE_ADMIN`) | Acceder a operaciones administrativas de usuarios, espacios, reservas y moderación habilitadas por los controladores. Las acciones administrativas específicas se indican en la tabla de endpoints y en Swagger. |
+| Público | Explorar espacios publicados y destacados, consultar detalles e imágenes, buscar y leer reseñas públicas, registrarse, verificar el correo e iniciar sesión. |
+| Cliente | Gestionar perfil y reservas propias, seleccionar servicios, pagar reservas aceptadas, cancelar reservas y comentar espacios elegibles. |
+| Oferente | Crear y mantener espacios propios, imágenes y servicios; recibir reservas; aceptar, rechazar, completar o cancelar reservas; administrar la cuenta Mercado Pago; calificar clientes de forma privada. |
+| Administrador | Gestionar usuarios y roles, aprobar o desactivar cuentas y espacios, moderar comentarios y calificaciones, y consultar datos administrativos. |
 
-El registro público asigna `ROLE_CLIENT`; no se concede el rol de administrador ni el de oferente a partir de campos enviados por el cliente. La solicitud para pasar a oferente tiene límite de frecuencia de 24 horas y su aprobación es una acción administrativa. Estar autenticado no implica poder operar sobre recursos de otra persona.
+El registro público crea únicamente `ROLE_CLIENT`. El cambio a oferente requiere una solicitud y aprobación administrativa. La solicitud tiene una limitación de 24 horas.
 
-## 5. Requisitos Funcionales y No Funcionales Consolidados (Por Módulos)
+## 5. Funcionalidades implementadas
 
-| Módulo | Funcionalidad y reglas relevantes |
+### Registro, seguridad y cuentas
+
+- Registro con perfil completo o registro administrativo mínimo.
+- Activación mediante enlace enviado por correo electrónico.
+- Verificación y reenvío de enlace de verificación.
+- Login JWT con vigencia de 10 horas.
+- Logout con revocación persistente en `revoked_tokens`.
+- Edición y baja lógica del perfil propio.
+- Cambio de estado y rol por administradores.
+- Evaluación del impacto de una baja de cuenta.
+- Solicitud para pasar a oferente.
+
+### Espacios e imágenes
+
+- Catálogo público, detalle, filtros y listado paginado.
+- Espacios destacados mediante ranking bayesiano.
+- Alta de espacios por administradores y por propietarios.
+- Aproximación a moderación: los espacios creados o editados por un propietario quedan `PENDING_APPROVAL`.
+- Pausa y reactivación por parte del propietario.
+- Baja lógica administrativa o del propietario.
+- Motivos de desactivación: `OWNER_DELETED`, `OWNER_PAUSED`, `ADMIN` y `PENDING_APPROVAL`.
+- Duración mínima y máxima configurable en horas.
+- Horario diario opcional de apertura y cierre.
+- Servicios opcionales asociados a un espacio.
+- URLs prefirmadas de S3 y almacenamiento público mediante CloudFront.
+
+### Espacios destacados
+
+`GET /api/spaces/featured` devuelve hasta `app.featured.size` espacios reservables con al menos una reseña y rating mayor a `app.featured.min-rating`.
+
+El orden usa:
+
+```text
+score = (v / (v + m)) * R + (m / (v + m)) * C
+```
+
+- `R`: rating del espacio.
+- `v`: cantidad de reseñas del espacio.
+- `C`: promedio global ponderado por reseñas.
+- `m`: mediana dinámica de reseñas limitada entre `min-confidence-reviews` y `max-confidence-reviews`.
+
+Valores actuales por defecto:
+
+| Propiedad | Valor |
 | --- | --- |
-| **Autenticación** | Registro, login, JWT Bearer, logout con revocación persistente y BCrypt. La clave JWT se configura fuera del repositorio y debe compartirse entre instancias. |
-| **Usuarios** | Perfil, consulta de usuarios, filtros administrativos, cambio de estado/rol, baja lógica y solicitud de rol oferente. El acceso a perfiles y datos sensibles se restringe por identidad o rol. |
-| **Espacios y servicios** | Catálogo y filtros públicos, detalle, alta y mantenimiento de espacios propios, moderación administrativa, imágenes y servicios opcionales. Un espacio se puede reservar solo si está activo y el propietario tiene cuenta activa y rol compatible. |
-| **Reservas y disponibilidad** | Solicitudes, calendario, consulta de estados, control de autorreserva, solapamientos y buffer, cotización del lado servidor, límite actual de reservas completadas por cliente/espacio, confirmación, rechazo, cancelación y finalización. |
-| **Pagos** | Checkout Mercado Pago, webhook y almacenamiento de pagos y reembolsos. Requiere credenciales y URLs de retorno configuradas; los retornos de navegador no son por sí solos confirmación de pago. Este módulo está en desarrollo y no forma parte del MVP. |
-| **Reseñas y notificaciones** | Comentarios con puntuación, moderación/activación y consultas de elegibilidad; notificaciones asociadas a usuarios, lectura y contador de no leídas. |
+| `app.featured.size` | `10` |
+| `app.featured.min-rating` | `4.4` |
+| `app.featured.default-average-rating` | `4.0` |
+| `app.featured.min-confidence-reviews` | `3` |
+| `app.featured.max-confidence-reviews` | `30` |
 
-**Requisitos no funcionales:** API HTTP stateless; autenticación y autorización por rol y propiedad; persistencia relacional; DTOs para separar representación y entidades; manejo centralizado de errores; control transaccional y bloqueos para operaciones sensibles a concurrencia; CORS configurable por entorno; y documentación OpenAPI generada desde la aplicación.
+### Reservas y calendario
 
-## 6. Modelo de Datos Relacional (JPA & MySQL)
+- Creación, edición y consulta de reservas.
+- Cálculo del precio y validación de duración, horario, buffer y disponibilidad.
+- Control de autorreserva y límite de cinco reservas confirmadas/completadas por cliente y espacio.
+- Confirmación, rechazo, cancelación, inicio y finalización.
+- Calendario con rango máximo de 62 días.
+- Vista previa del reintegro antes de cancelar.
+- Sincronización manual de pagos.
+- Checkout Mercado Pago para reservas `PENDING_PAYMENT`.
+- Servicios adicionales modificables mientras la reserva está activa y `TENTATIVE`, sin pagos registrados.
 
-Las clases JPA están en `backend/src/main/java/com/utn/space/venueaapi/model/`. Los nombres Java de dominio no siempre coinciden literalmente con los nombres de tabla. Las tablas se generan/actualizan al arrancar mediante Hibernate (`ddl-auto=update`).
+### Pagos Mercado Pago
 
-| Tabla | Entidad / datos principales | Claves y relaciones |
-| --- | --- | --- |
-| `consumers` | `Consumer`: `idConsumer`, nombre, apellido, email, teléfono y fecha de solicitud de rol oferente | PK `idConsumer`; relación uno a uno con `credentials`. |
-| `credentials` | `Credential`: `username`, contraseña BCrypt, rol, estado y motivo de desactivación | PK `username`; asociada a `consumers`; roles persistidos como enum. |
-| `spaces` | `Space`: nombre, descripción, precio base, fecha de publicación, buffer, rating, estado y baja lógica | PK `id_space`; FK al propietario (`consumers`), `locations` y `cancellationpolicies`; colección de `services`. |
-| `locations` | `Location`: latitud y longitud | PK `id_location`; referenciada por `spaces`. |
-| `cancellationpolicies` | Política, días de anticipación y porcentaje de reintegro | PK `id_cancellation_policies`; referenciada por `spaces`. Las políticas necesarias deben existir antes de publicar; la aplicación no carga automáticamente sus valores de negocio. |
-| `spaceimages` | `SpaceImage`: nombre, URL y fecha de envío | PK `id_space_images`; FK al espacio. El almacenamiento de archivos usa S3 cuando está configurado. |
-| `services` | `SpaceServiceItem`: descripción, precio y estado del servicio | PK `id_service`; FK al espacio. |
-| `reservations` | `Reservation`: título, descripción, fechas, precio final, estado y motivo de cancelación | PK `id_reservation`; FK a cliente y espacio; contiene servicios seleccionados. |
-| `servicesselected` | `ServiceSelected`: tarifa y descripción congeladas en la contratación | PK `idServiceSelected`; FK a reserva y servicio del catálogo; incluye `price_at_reservation`. |
-| `comments` | `Comment`: descripción, puntuación, estado y fecha | PK `id_comment`; FK a consumidor y espacio. |
-| `notifications` | `Notification`: mensaje, fecha y estado de lectura | PK `id_notification`; FK a consumidor destinatario. |
-| `revoked_tokens` | Huella del JWT y fecha de vencimiento | PK `token_hash`; índice `idx_revoked_token_expiry`; tabla de revocación para logout. |
-| `payments` / `payment_refunds` | Datos de pagos, importes, estado, referencia externa y reintegros | `payments.id_payment` proviene de Mercado Pago; relación con reserva y entidad de reintegro. |
+- Checkout mediante preferencia y cuenta Mercado Pago del oferente.
+- Sincronización de estado de la reserva.
+- Webhook de notificaciones firmado.
+- Reembolsos parciales o totales desde la cuenta del oferente.
+- Reintentos periódicos de reembolsos pendientes.
+- Conexión OAuth del oferente.
+- Renovación de tokens próximos a vencer.
+- Comisión de marketplace configurable.
+- Desconexión bloqueada si existen reservas pagadas sin finalizar o reembolsos pendientes.
 
-Relaciones centrales: un consumidor puede tener espacios y reservas; cada espacio pertenece a un consumidor, ubicación y política; una reserva vincula un cliente con un espacio; `servicesselected` relaciona una reserva con servicios del catálogo y conserva el precio histórico. Las claves y nombres físicos indicados corresponden a las anotaciones JPA; no hay un DDL versionado en el repositorio.
+### Comentarios y calificaciones
 
-## 7. Catálogo de Endpoints API REST (OpenAPI / Swagger)
+- Comentarios públicos asociados a espacios y consumidores.
+- Creación, edición, desactivación y moderación de comentarios.
+- Filtros por espacio, usuario, puntuación y estado.
+- Consultas de elegibilidad y estado del comentario.
+- Calificaciones privadas de clientes realizadas por oferentes.
+- Cálculo privado de promedio y cantidad de calificaciones de un cliente.
+- Reactivación administrativa de calificaciones.
+- Las calificaciones privadas no modifican `Space.rating` ni `Space.commentCount`.
 
-- **Local**: [Swagger UI](http://localhost:8080/swagger-ui/index.html) · [OpenAPI JSON](http://localhost:8080/v3/api-docs).
-- **Producción**: no hay una URL pública de API/Swagger declarada en los archivos versionados. El dominio y la distribución de CloudFront dependen de la configuración externa del entorno AWS.
-- Todas las rutas de la tabla son relativas a `/api`. Los permisos incluyen los controles de propiedad/titularidad aplicados en métodos cuando corresponda. Swagger es la referencia completa para parámetros y DTOs.
+### Notificaciones
 
-| Módulo | Método | Ruta | Permiso requerido |
-| --- | --- | --- | --- |
-| Autenticación | `POST` | `/auth/register` | Público |
-| Autenticación | `POST` | `/auth/login` | Público |
-| Autenticación | `POST` | `/auth/logout` | Autenticado |
-| Espacios | `GET` | `/spaces`, `/spaces/{id}` | Público |
-| Espacios | `POST` | `/spaces/byfields` | Público |
-| Espacios | `GET` | `/spaces/ownedspaces` | Oferente o admin |
-| Espacios | `POST` | `/spaces/ownedspace` | Oferente o admin |
-| Espacios | `PUT` / `DELETE` | `/spaces/ownedspace/{id}` | Propietario oferente o admin |
-| Espacios | `GET` | `/spaces/showinactives` | Admin |
-| Espacios | `POST` / `PUT` / `DELETE` | `/spaces` y `/spaces/{id}` | Admin |
-| Imágenes | `GET` | `/spaceimages/**` | Público |
-| Imágenes | `POST` | `/spaceimages/upload-url`, `/spaceimages` | Oferente propietario o admin |
-| Servicios | `GET` | `/services/space/{idSpace}` | Autenticado |
-| Servicios | `POST` / `PUT` / `DELETE` | `/services/**` | Oferente o admin; se verifica la propiedad |
-| Reservas | `POST` | `/reservations` | Autenticado |
-| Reservas | `GET` | `/reservations/me` | Autenticado; propias |
-| Reservas | `GET` | `/reservations` | Admin |
-| Reservas | `GET` | `/reservations/{id}` | Cliente titular, propietario del espacio o admin |
-| Reservas | `GET` | `/reservations/space/{idSpace}/calendar` | Propietario del espacio o admin; otros usuarios ven datos limitados |
-| Reservas | `PUT` | `/reservations/confirm/{id}`, `/reject/{id}`, `/complete/{id}` | Propietario del espacio o admin |
-| Reservas | `PUT` | `/reservations/cancel/{id}` | Cliente titular, propietario o admin |
-| Pagos | `POST` | `/reservations/{id}/checkout` | Cliente titular; reserva confirmada |
-| Selecciones | `GET` / `POST` / `DELETE` | `/servicesselected/reservation/{idReservation}` y rutas `/servicesselected/**` | Cliente titular o admin; lectura también para propietario |
-| Reseñas | `GET` | `/comments/byspaceid/{id}` | Público |
-| Reseñas | `POST` / `PUT` | `/comments`, `/comments/{id}` | Autenticado; se comprueba la elegibilidad/autoría |
-| Usuarios | `GET` / `DELETE` | `/usuarios`, `/usuarios/{id}` | Admin; la lectura individual permite al titular |
-| Usuarios | `PUT` / `DELETE` | `/usuario` | Autenticado; perfil propio |
-| Notificaciones | `GET` | `/notifications/me`, `/notifications/unread-count` | Autenticado |
-| Webhook de pagos | `POST` | `/v1/payments/webhook` | Endpoint de integración; validar configuración del proveedor |
+- Notificaciones persistidas por usuario.
+- Contador de no leídas.
+- Consulta individual, masiva y filtrada.
+- Marcado individual y masivo como leído.
+- Solicitud de cambio a rol oferente.
+- Stream SSE en `/api/notifications/stream`.
+- Heartbeats periódicos de SSE.
 
-El prefijo del webhook está versionado en `/api/v1/payments/webhook`, a diferencia de las rutas anteriores, cuyo prefijo común `/api` se omite en la tabla. Para iniciar sesión, enviar el token resultante como `Authorization: Bearer <JWT>`. El login devuelve el JWT como texto plano, según el contrato vigente.
+### Tareas programadas
 
-## 8. Tecnologías Utilizadas y Requisitos de Versionado
+- Estados de reservas: cada 10 segundos.
+- Ratings y conteos de comentarios de espacios: cada 60 segundos.
+- Limpieza de JWT revocados: cada hora.
+- Reintentos de reembolsos: cada 10 minutos.
+- Renovación de credenciales Mercado Pago: una vez por día.
+- Heartbeats SSE: cada 25 segundos.
 
-| Tecnología | Versión / detalle del repositorio |
+## 6. Modelo de datos JPA
+
+Las entidades están bajo `backend/src/main/java/com/utn/space/venueaapi/model/`. Los nombres físicos pueden diferir de los nombres Java.
+
+| Entidad | Datos principales |
 | --- | --- |
-| Java | 17 (LTS), configurado en `backend/pom.xml`. |
-| Spring Boot | 4.0.6, versión declarada en el parent Maven. **No es Spring Boot 3.x.** |
-| Spring Web, Security, Validation, Data JPA | Starters de Spring Boot. |
-| Persistencia | Hibernate/JPA; `ddl-auto=update`. El dialecto configurado es `org.hibernate.dialect.MariaDBDialect`, aunque se usa el driver Connector/J de MySQL. |
-| Base de datos | MySQL compatible, URL y credenciales configurables; el proyecto no fija una versión de servidor en Maven. |
-| Driver MySQL | `com.mysql:mysql-connector-j`, scope runtime. |
-| Build | Maven Wrapper incluido en `backend/` (Maven 3.9.16). |
-| OpenAPI / Swagger | `springdoc-openapi-starter-webmvc-ui` 3.0.2. **No es Springdoc v2.** |
-| JWT | JJWT 0.12.5; firma HS256. |
-| Integraciones | SDK Java de Mercado Pago 3.2.0 y AWS SDK S3 2.56.0. |
-| Pruebas | H2 y starters de test de Spring Boot; las dependencias de test están declaradas en `pom.xml`. |
+| `Consumer` / `consumers` | Perfil, nombre, apellido, email y teléfono. |
+| `Credential` / `credentials` | Username, contraseña BCrypt, rol, estado y motivo de desactivación. |
+| `VerificationToken` / `verification_tokens` | Token de verificación de correo, vencimiento y uso. |
+| `Space` / `spaces` | Nombre, descripción, precio, ubicación, buffer, duración mínima/máxima, horario, rating, contador y estado. |
+| `Location` / `locations` | Latitud y longitud. |
+| `SpaceImage` / `spaceimages` | Nombre, URL y asociación a un espacio. |
+| `SpaceServiceItem` / `services` | Servicio ofrecido por un espacio, precio y estado. |
+| `Reservation` / `reservations` | Fechas, precio, estado, servicios, cliente, espacio, plazo de pago y datos de reintegro. |
+| `ServiceSelected` / `servicesselected` | Servicio contratado, cantidad, descripción congelada y `priceAtReservation`. |
+| `Comment` / `comments` | Comentario público, puntuación, estado y motivo de desactivación. |
+| `ClientRating` / `client_ratings` | Calificación privada de 1 a 5 hecha por un oferente sobre un cliente. |
+| `Notification` / `notifications` | Mensaje, fecha, tipo y estado de lectura. |
+| `MercadoPagoAccount` / `mercadopago_accounts` | Credenciales cifradas y estado de la cuenta OAuth del oferente. |
+| `PaymentModel` / `payments` | Pago externo, estado, importe y referencia Mercado Pago. |
+| `PaymentRefund` / `payment_refunds` | Reembolso solicitado, importe y estado de pendiente. |
+| `RevokedToken` / `revoked_tokens` | Huella SHA-256 del JWT revocado y fecha de vencimiento. |
 
-El README original y los documentos locales describen Spring Boot 4 en algunos lugares; para versiones prevalece el `pom.xml`. Se recomienda una instancia MySQL 8.x para desarrollo, pero la versión mínima/máxima no está fijada por el proyecto.
+Las claves exactas y nombres físicos se definen en las anotaciones JPA. No hay un DDL versionado ni una carpeta de migraciones vigente en el repositorio. Hibernate crea o modifica el esquema al arrancar.
 
-## 9. Variables de Entorno
+## 7. Catálogo principal de endpoints
 
-La aplicación lee variables de entorno del proceso. **No carga automáticamente archivos `.env`**; `backend/.env.example` es una plantilla que debe copiarse/adaptarse y sus valores deben exportarse desde la terminal, IDE o gestor de secretos. No incluir secretos reales en el repositorio.
+Todas las rutas siguientes están bajo `/api`, salvo Swagger y OpenAPI.
 
-| Variable | Obligatoria | Uso / valor por defecto |
+| Módulo | Métodos y rutas principales | Permiso |
 | --- | --- | --- |
-| `PORT` | No | Puerto HTTP; `8080` por defecto. |
-| `SPRING_DATASOURCE_URL` | Sí | JDBC URL, por ejemplo `jdbc:mysql://localhost:3306/space_venue_db?serverTimezone=UTC`. |
-| `SPRING_DATASOURCE_USERNAME` | Sí | Usuario de la base de datos. |
-| `SPRING_DATASOURCE_PASSWORD` | Sí | Contraseña de la base; valor secreto, no versionar. |
-| `JWT_SECRET_BASE64` | Sí | Clave aleatoria Base64 de al menos 32 bytes, estable entre reinicios e instancias. No hay clave insegura por defecto. |
-| `CORS_ALLOWED_ORIGINS` | No | Lista separada por comas, sin barra final. Por defecto: `http://localhost`, `http://127.0.0.1`, puertos locales `3000`, `5173` y `4200`. |
-| `MP_ACCESS_TOKEN` | No para iniciar | Token privado de Mercado Pago. Se requiere para habilitar pagos. |
-| `PAYMENT_SUCCESS_URL` | No para iniciar | URL de retorno de pago aprobado; configurar junto con las otras dos para habilitar el flujo. |
-| `PAYMENT_FAILURE_URL` | No para iniciar | URL de retorno de pago rechazado. |
-| `PAYMENT_PENDING_URL` | No para iniciar | URL de retorno de pago pendiente. |
-| `AWS_REGION` | No | Región AWS; valor predeterminado `us-east-1`. |
-| `AWS_S3_BUCKET` | No | Bucket para imágenes; vacío por defecto. |
-| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | No en EC2 | El SDK puede usar credenciales locales en desarrollo; en EC2 se recomienda el rol IAM asociado a la instancia. |
+| Autenticación | `POST /auth/register`, `/auth/login`, `/auth/logout` | Público, público y autenticado respectivamente |
+| Verificación | `POST /auth/verify-email`, `/auth/resend-verification` | Público |
+| Espacios públicos | `GET /spaces`, `/spaces/{id}`, `/spaces/featured`; `POST /spaces/byfields` | Público |
+| Espacios propios | `GET /spaces/ownedspaces`; `POST /spaces/ownedspace`; `PUT /spaces/ownedspace/{id}` | Oferente o administrador |
+| Pausa/reactivación | `DELETE /spaces/ownedspace/pause/{id}`; `PUT /spaces/ownedspace/reactive/{id}` | Propietario oferente |
+| Espacios administrativos | `GET /spaces/showinactives`; `PUT /spaces/{id}/active`; `POST /spaces`; `PUT /spaces/{id}`; `DELETE /spaces/{id}` | Administrador |
+| Imágenes | `GET /spaceimages/**`; `POST /spaceimages/upload-url`; `POST /spaceimages`; `PUT /spaceimages/{id}`; `DELETE /spaceimages/{id}` | Lectura pública; escritura para propietario o administrador |
+| Servicios | `GET /services/space/{idSpace}`; `POST /services/insert`; `PUT /services/update/{id}`; `DELETE /services/space/{idSpace}/delete/{id}` | Lectura autenticada; modificación para propietario o administrador |
+| Servicios contratados | `GET /servicesselected/reservation/{idReservation}`; `POST /servicesselected/insert/list/{idReservation}`; `DELETE /servicesselected/delete/{id}`; `PATCH /servicesselected/{id}/quantity` | Titular o administrador |
+| Reservas | `POST /reservations`; `PUT /reservations`; `GET /reservations/me`, `/reservations`, `/reservations/{id}`, `/reservations/owner` | Según rol y titularidad |
+| Reservas por espacio | `GET /reservations/space/{idSpace}`, `/reservations/space/{idSpace}/calendar` | Propietario o administrador; datos limitados según acceso |
+| Transiciones | `PUT /reservations/confirm/{id}`, `/reject/{id}`, `/complete/{id}`, `/cancel/{id}` | Propietario/cliente según operación |
+| Cancelación | `GET /reservations/{id}/cancellation-preview`; `DELETE /reservations/{id}` | Titular/propietario o administrador |
+| Pago | `POST /reservations/{id}/checkout`, `/reservations/{id}/payment-sync` | Cliente titular |
+| Mercado Pago | `GET /mercadopago/oauth/url`, `/mercadopago/account`; `POST /mercadopago/oauth/callback`; `DELETE /mercadopago/account` | Oferente o administrador |
+| Webhook | `POST /v1/payments/webhook` | Mercado Pago; validación de firma |
+| Comentarios | `GET /comments/**`; `POST /comments`; `PUT /comments/{id}`; `DELETE /comments/{id}` y operaciones de moderación | Público para lecturas públicas; autenticado o administrador según operación |
+| Calificación privada | `POST /reservations/{idReservation}/client-rating`; `PUT /reservations/{idReservation}/client-rating`; `GET /reservations/{idReservation}/client-rating`; `GET /reservations/{idClient}/ratings`; `GET /reservations/{idClient}/ratings/summary`; `DELETE /reservations/client-rating/{idClientRating}`; `PUT /reservations/client-rating/{idClientRating}/activate` | Oferente o administrador |
+| Usuarios | `GET /usuarios`, `/usuarios/{id}`, `/usuarios/byfields`; `PUT /usuarios/{id}/status`, `/usuarios/{id}/rol`, `/usuario`; `GET /usuarios/{id}/impacto`; `DELETE /usuarios/{id}`, `/usuario` | Administrador o perfil propio según operación |
+| Notificaciones | `GET /notifications/me`, `/notifications/unread-count`, `/notifications/stream`, `/notifications/{id}`; `PATCH /notifications/me/read`; `POST /notifications/offerer-request` | Autenticado |
 
-`application.properties` está en `backend/src/main/resources/`. La configuración del servicio EC2 referencia `/etc/space-venue-api/app.env`; ese archivo se administra en el servidor y no debe publicarse.
+Swagger es la referencia completa de parámetros y cuerpos:
 
-## 10. Pasos de Instalación y Requisitos de Runtime Local
+- Local: [Swagger UI](http://localhost:8080/swagger-ui/index.html)
+- OpenAPI: [JSON](http://localhost:8080/v3/api-docs)
 
-**Requisitos:** Java 17 o superior, MySQL Server disponible en `localhost:3306`, Git y acceso a Internet para descargar dependencias Maven. Puede usarse MySQL instalado localmente, Docker u otra distribución compatible.
+Enviar el JWT como:
 
-1. Clonar el repositorio:
+```http
+Authorization: Bearer <JWT>
+```
+
+El login devuelve el JWT como texto plano. La paginación usa parámetros Spring `page`, `size` y `sort`; el tamaño máximo configurado es 50 elementos por página.
+
+## 8. Tecnologías
+
+| Tecnología | Versión o detalle |
+| --- | --- |
+| Java | 17 |
+| Spring Boot | 4.0.6 |
+| Spring Web MVC, Security, Validation y Data JPA | Starters de Spring Boot |
+| Hibernate/JPA | `ddl-auto=update` |
+| MySQL | Compatible con el conector `mysql-connector-j`; el proyecto no fija una versión mínima del servidor |
+| SpringDoc OpenAPI | `springdoc-openapi-starter-webmvc-ui` 3.0.2 |
+| JJWT | 0.12.5, firma HS256 |
+| MapStruct | 1.7.0.Beta1 |
+| Mercado Pago SDK | 3.2.0 |
+| AWS SDK S3 | 2.56.0 |
+| Maven | Wrapper incluido |
+| Pruebas | H2 y starters de test de Spring Boot |
+
+## 9. Variables de entorno
+
+El backend no carga automáticamente archivos `.env`. Exportar las variables desde terminal, IDE o gestor de secretos. `backend/.env.example` contiene la plantilla local.
+
+| Variable | Obligatoria | Uso |
+| --- | --- | --- |
+| `PORT` | No | Puerto HTTP; `8080` por defecto |
+| `SPRING_DATASOURCE_URL` | Sí | URL JDBC MySQL |
+| `SPRING_DATASOURCE_USERNAME` | Sí | Usuario de MySQL |
+| `SPRING_DATASOURCE_PASSWORD` | Sí | Contraseña de MySQL |
+| `JWT_SECRET_BASE64` | Sí | Clave Base64 estable de al menos 32 bytes |
+| `CORS_ALLOWED_ORIGINS` | No | Orígenes separados por comas, sin barra final |
+| `SMTP_HOST` | Para correo | Servidor SMTP |
+| `SMTP_PORT` | No | Puerto SMTP; `587` por defecto |
+| `SMTP_USERNAME` | Para correo | Usuario SMTP |
+| `SMTP_PASSWORD` | Para correo | Contraseña SMTP |
+| `MAIL_FROM` | Para correo | Dirección remitente |
+| `APP_PUBLIC_FRONTEND_URL` | Para verificación | Frontend público usado en enlaces de correo |
+| `MP_ACCESS_TOKEN` | Para pagos | Token Mercado Pago |
+| `MP_CLIENT_ID` | Para OAuth | ID de aplicación Mercado Pago |
+| `MP_CLIENT_SECRET` | Para OAuth | Secreto de aplicación Mercado Pago |
+| `MP_OAUTH_REDIRECT_URI` | Para OAuth | URL pública de callback del frontend |
+| `MP_NOTIFICATION_URL` | Para webhooks | URL pública del webhook |
+| `MP_WEBHOOK_SECRET` | Para webhooks | Secreto para validar `x-signature` |
+| `MP_TOKEN_ENCRYPTION_KEY` | Para OAuth | Clave Base64 utilizada para cifrar tokens de oferentes |
+| `MP_OAUTH_TEST_TOKEN` | No | `true` para pedir credenciales de prueba |
+| `MP_SEND_MARKETPLACE_FEE` | No | Envía comisión de marketplace; `true` por defecto |
+| `MP_MARKETPLACE_FEE_PERCENT` | No | Porcentaje de comisión; `10` por defecto |
+| `PAYMENT_SUCCESS_URL` | Para pagos | Retorno de pago aprobado |
+| `PAYMENT_FAILURE_URL` | Para pagos | Retorno de pago rechazado |
+| `PAYMENT_PENDING_URL` | Para pagos | Retorno de pago pendiente |
+| `AWS_REGION` | No | Región AWS; `us-east-1` por defecto |
+| `AWS_S3_BUCKET` | Para imágenes | Bucket de almacenamiento |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Solo desarrollo local | Credenciales AWS locales |
+
+En EC2 se recomienda usar el rol IAM de la instancia en vez de claves AWS locales. La clave JWT debe conservarse igual entre reinicios e instancias.
+
+## 10. Ejecución local
+
+Requisitos: Java 17, MySQL y Maven Wrapper.
+
+1. Clonar y entrar al repositorio:
 
    ```bash
    git clone https://github.com/FeijooCiro4/space-venue-api.git
    cd space-venue-api
    ```
 
-2. Crear la base de datos desde un cliente MySQL:
+2. Crear la base de datos:
 
    ```sql
    CREATE DATABASE space_venue_db;
    ```
 
-3. Configurar el proceso con las variables de la sección anterior. Generar una clave JWT nueva para desarrollo:
+3. Generar una clave JWT:
 
    ```bash
    openssl rand -base64 32
    ```
 
-   Con Bash, exportar variables de conexión y JWT antes de iniciar (reemplazar las credenciales de ejemplo):
+4. Configurar las variables requeridas en Bash:
 
    ```bash
-   export SPRING_DATASOURCE_URL='jdbc:mysql://localhost:3306/space_venue_db?serverTimezone=UTC'
+   export SPRING_DATASOURCE_URL='jdbc:mysql://localhost:3306/space_venue_db?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true'
    export SPRING_DATASOURCE_USERNAME='spacevenue'
    export SPRING_DATASOURCE_PASSWORD='<CONTRASENA_LOCAL>'
    export JWT_SECRET_BASE64='<CLAVE_BASE64_GENERADA>'
    ```
 
-   En PowerShell, usar `$env:SPRING_DATASOURCE_URL="..."`, `$env:SPRING_DATASOURCE_USERNAME="..."`, `$env:SPRING_DATASOURCE_PASSWORD="..."` y `$env:JWT_SECRET_BASE64="..."`. No guardar secretos reales en el `.env.example`.
+   En PowerShell usar `$env:NOMBRE_VARIABLE="valor"`.
 
-4. Iniciar desde la carpeta del backend:
+5. Ejecutar:
 
    ```bash
    cd backend
    ./mvnw spring-boot:run
    ```
 
-   En Windows: `.\mvnw.cmd spring-boot:run`.
+   En Windows:
 
-5. Verificar `http://localhost:8080/swagger-ui/index.html`. El contrato OpenAPI queda en `http://localhost:8080/v3/api-docs`.
+   ```powershell
+   cd backend
+   .\mvnw.cmd spring-boot:run
+   ```
 
-El puerto predeterminado es `8080` (`PORT` permite cambiarlo). Hibernate crea/actualiza las tablas al iniciar. Antes de probar altas de espacios, provisionar las políticas de cancelación requeridas: no hay carga automática de datos semilla y el repositorio no incluye un script SQL de inicialización. Un ejemplo de inicialización de políticas:
+6. Abrir Swagger en `http://localhost:8080/swagger-ui/index.html`.
 
-```sql
-INSERT INTO cancellationpolicies (type, days_anticipation, refund_percentage) 
-VALUES ('FLEXIBLE', 3, 100.00);
+## 11. Despliegue AWS
 
-INSERT INTO cancellationpolicies (type, days_anticipation, refund_percentage) 
-VALUES ('MODERATED', 7, 50.00);
+La configuración versionada despliega el backend a EC2 mediante GitHub Actions y AWS SSM.
 
-INSERT INTO cancellationpolicies (type, days_anticipation, refund_percentage) 
-VALUES ('STRICT', 14, 0.00);
-```
+- El workflow compila con Java 17 en pushes a `master` que afectan `backend/**`, `deploy/ec2/**` o el workflow.
+- Permite ejecución manual.
+- Usa credenciales AWS temporales mediante OIDC.
+- Sube el JAR a S3 bajo `backend/<SHA>.jar`.
+- Ejecuta `deploy/ec2/deploy.sh` en EC2 mediante SSM Run Command.
+- Reinstala `app.jar` mediante systemd y conserva `app-prev.jar`.
+- Verifica `/v3/api-docs`; si falla, restaura el JAR anterior.
+- El servicio ejecuta `/opt/space-venue-api/app.jar` como usuario `spacevenue`.
+- Las variables privadas viven en `/etc/space-venue-api/app.env`.
 
-## 11. Despliegue en la Nube (AWS Architecture)
+Variables de GitHub necesarias para el workflow:
 
-La configuración versionada muestra un flujo de despliegue a EC2 con un JAR ejecutado como servicio systemd. Los recursos de AWS (IP, instancia, dominios, CloudFront, bucket, secretos, rol IAM y parámetros de GitHub) se configuran fuera del repositorio.
+- `AWS_REGION`
+- `DEPLOY_BUCKET`
+- `EC2_INSTANCE_ID`
+- `AWS_DEPLOY_ROLE_ARN`
+- `APP_SERVICE`, opcional, con `space-venue-api` como valor por defecto.
+- `APP_DIR`, opcional, con `/opt/space-venue-api` como valor por defecto.
 
-- **Infraestructura de aplicación**: `.github/workflows/deploy-backend.yml` compila el proyecto para Java 17 en pushes a `master` que modifican `backend/**`, `deploy/ec2/**` o el propio workflow, y también permite ejecución manual. El artefacto se ejecuta en EC2 mediante el servicio definido en `deploy/ec2/space-venue-api.service` (nombre habitual `space-venue-api`, no `space-venue.service`). No se encontró una configuración Docker del backend en este repositorio.
-- **CI/CD**: GitHub Actions obtiene credenciales AWS mediante OIDC, sube el JAR a S3 bajo una ruta con el SHA del commit y solicita a Systems Manager (SSM) que ejecute `deploy/ec2/deploy.sh` en la instancia. El workflow requiere variables de repositorio/entorno, entre ellas `AWS_REGION`, `DEPLOY_BUCKET`, `EC2_INSTANCE_ID` y `AWS_DEPLOY_ROLE_ARN`.
-- **Reinicio y rollback**: El script descarga `app-new.jar`, guarda el JAR actual como `app-prev.jar`, lo instala como `app.jar`, reinicia systemd y comprueba `/v3/api-docs` en el puerto configurado. Si la nueva versión no responde, intenta restaurar `app-prev.jar`.
-- **Imágenes y borde HTTPS**: `application.properties` contempla S3 para imágenes, y la configuración de almacenamiento indica que pueden servirse desde CloudFront bajo `/media/*`. Sin embargo, la distribución, certificado SSL, Elastic IP, reglas de red y dominio no están declarados en los archivos disponibles; el detalle “HTTPS perimetral en puerto 8080” no puede confirmarse a partir del código versionado.
-- **URLs públicas**: [API](https://d3l047wlzqnbc6.cloudfront.net/api), [Swagger](https://d3l047wlzqnbc6.cloudfront.net/swagger-ui.html) y [Almacenamientio de imágenes](https://d3l047wlzqnbc6.cloudfront.net).
+La distribución CloudFront, dominio, certificados, Elastic IP y reglas de red deben administrarse fuera de este repositorio.
 
-El servicio systemd espera un entorno privado en `/etc/space-venue-api/app.env` y ejecuta `/opt/space-venue-api/app.jar` como usuario `spacevenue`. La instancia necesita SSM Agent, permisos IAM apropiados y acceso al bucket de artefactos; no guardar credenciales AWS ni variables secretas en el repositorio.
-
-## 12. Equipo de Desarrollo
+## 12. Equipo
 
 - Ciro Luciano Feijoo
 - Marcos Hoyuelos
