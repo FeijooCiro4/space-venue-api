@@ -239,6 +239,11 @@ public class AuthController {
             summary = "Solicita el reenvío del enlace de verificación.",
             description = "Recibe el email como parámetro y responde de forma genérica para no revelar si existe una cuenta."
     )
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Solicitud procesada"),
+            @ApiResponse(responseCode = "429", description = "Se alcanzó el tiempo de espera antes de solicitar otro correo",
+                    content = @Content(schema = @Schema(implementation = ErrorResponseDTO.class)))
+    })
     public ResponseEntity<MessageResponseDTO> resendVerification(@RequestParam String email) {
         return ResponseEntity.ok(new MessageResponseDTO(emailVerificationService.resend(email)));
     }
