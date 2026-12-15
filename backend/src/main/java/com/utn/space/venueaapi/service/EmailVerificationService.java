@@ -37,15 +37,20 @@ public class EmailVerificationService {
     private final CredentialRepository credentialRepository;
     private final ConsumerRepository consumerRepository;
     private final MailService mailService;
+    private final EmailVerificationRateLimitService rateLimitService;
 
     @Value("${app.public-frontend-url:}")
     private String publicFrontendUrl;
 
     @Transactional
     public void sendVerificationEmail(Consumer consumer) {
+        rateLimitService.markSent(consumer.getEmail());
+        sendVerificationEmailForPendingConsumer(consumer);
+    }
+
+    private void sendVerificationEmailForPendingConsumer(Consumer consumer) {
         Credential credential = consumer.getCredentials();
         String rawToken = generateToken();
-
         tokenRepository.deleteByCredential_Username(credential.getUsername());
 
         VerificationToken token = new VerificationToken();
@@ -83,12 +88,13 @@ public class EmailVerificationService {
 
     @Transactional
     public String resend(String email) {
+        rateLimitService.acquire(email);
         List<Consumer> consumers = consumerRepository.findAllByEmailIgnoreCase(email);
         consumers.forEach(consumer -> {
             Credential credential = consumer.getCredentials();
             if (Boolean.TRUE.equals(credential.getIsActive())
                     && !Boolean.TRUE.equals(credential.getEmailVerified())) {
-                sendVerificationEmail(consumer);
+                sendVerificationEmailForPendingConsumer(consumer);
             }
         });
         return GENERIC_RESEND_RESPONSE;

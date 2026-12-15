@@ -2,6 +2,7 @@ package com.utn.space.venueaapi.exceptions;
 
 
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -48,6 +49,16 @@ public class GlobalExceptionHandler {
             ReservationLimitException.class, SelfReservationException.class, SpaceUnavailableException.class})
     public ResponseEntity<ErrorResponseDTO> datosInvalidos(RuntimeException e) {
         return construirError(HttpStatus.BAD_REQUEST, e.getMessage());
+    }
+
+    @ExceptionHandler(TooManyRequestsException.class)
+    public ResponseEntity<ErrorResponseDTO> demasiadasSolicitudes(TooManyRequestsException e) {
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header(HttpHeaders.RETRY_AFTER, Long.toString(e.getRetryAfterSeconds()))
+                .body(new ErrorResponseDTO(
+                        HttpStatus.TOO_MANY_REQUESTS.value(),
+                        HttpStatus.TOO_MANY_REQUESTS.getReasonPhrase(),
+                        e.getMessage()));
     }
 
     // ---------- Permisos ----------
