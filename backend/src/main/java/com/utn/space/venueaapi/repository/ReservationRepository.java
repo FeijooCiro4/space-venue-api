@@ -34,6 +34,8 @@ public interface ReservationRepository extends JpaRepository<Reservation,Integer
 
     List<Reservation> findAllByConsumer_IdConsumer(Integer idConsumer);
 
+    boolean existsByConsumer_IdConsumerAndSpace_ConsumerOwner_IdConsumer(Integer clientId, Integer offererId);
+
     // Reservas activas de un espacio que se solapan con el rango [from, to), en orden cronológico.
     // Usado por el calendario de disponibilidad.
     @Query("""
