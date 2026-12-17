@@ -34,6 +34,9 @@ public record ClientRatingDTO(
         @Schema(description = "Identificador del oferente")
         Integer idOfferer,
 
+        @Schema(description = "Nombre y apellido del oferente autor")
+        String offererName,
+
         @NotNull(groups = {Create.class, Update.class}, message = "La puntuación es obligatoria")
         @Min(value = 1, groups = {Create.class, Update.class}, message = "La puntuación mínima es 1")
         @Max(value = 5, groups = {Create.class, Update.class}, message = "La puntuación máxima es 5")

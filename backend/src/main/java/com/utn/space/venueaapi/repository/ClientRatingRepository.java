@@ -14,33 +14,36 @@ import java.util.Optional;
 public interface ClientRatingRepository extends JpaRepository<ClientRating, Integer> {
     Optional<ClientRating> findByIdClientRatingAndIsActiveTrue(Integer idClientRating);
 
-    Optional<ClientRating> findByReservation_IdAndIsActiveTrue(Integer reservationId);
+    Optional<ClientRating> findByClient_IdConsumerAndOfferer_IdConsumer(
+            Integer clientId, Integer offererId);
 
-    Optional<ClientRating> findByReservation_IdAndIsActiveFalse(Integer reservationId);
+    Optional<ClientRating> findByClient_IdConsumerAndOfferer_IdConsumerAndIsActiveTrue(
+            Integer clientId, Integer offererId);
 
-    @Query("""
-            SELECT COUNT(r) > 0 FROM ClientRating r
-            WHERE r.client.idConsumer = :clientId
-              AND r.reservation.space.idSpace = :spaceId
-              AND r.isActive = true
-            """)
-    boolean existsActiveByClientAndSpace(
-            @Param("clientId") Integer clientId,
-            @Param("spaceId") Integer spaceId
-    );
-
-
-    // Listado paginado de las calificaciones de un cliente. offererId null = de cualquier oferente (admin);
-    // active null = activas y dadas de baja (solo lo usa el admin). El orden lo arma el Pageable (score, createdAt)
+    // Listado paginado de las calificaciones recibidas por un cliente.
+    // offererId null = de cualquier autor; active null = activas y dadas de baja (admin).
     @Query("""
             SELECT r FROM ClientRating r
             WHERE r.client.idConsumer = :clientId
-              AND (:offererId IS NULL OR r.reservation.space.consumerOwner.idConsumer = :offererId)
+              AND (:offererId IS NULL OR r.offerer.idConsumer = :offererId)
               AND (:active IS NULL OR r.isActive = :active)
               AND (:score IS NULL OR r.score = :score)
             """)
     Page<ClientRating> findPageForClient(
             @Param("clientId") Integer clientId,
+            @Param("offererId") Integer offererId,
+            @Param("active") Boolean active,
+            @Param("score") Byte score,
+            Pageable pageable
+    );
+
+    @Query("""
+            SELECT r FROM ClientRating r
+            WHERE r.offerer.idConsumer = :offererId
+              AND (:active IS NULL OR r.isActive = :active)
+              AND (:score IS NULL OR r.score = :score)
+            """)
+    Page<ClientRating> findPageForOfferer(
             @Param("offererId") Integer offererId,
             @Param("active") Boolean active,
             @Param("score") Byte score,
