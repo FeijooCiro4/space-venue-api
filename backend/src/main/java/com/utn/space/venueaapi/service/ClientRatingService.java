@@ -20,7 +20,6 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 
 @Service
@@ -39,7 +38,7 @@ public class ClientRatingService {
     }
 
     /**
-     * Registra una calificación para el cliente de una reserva en un estado calificable.
+     * Registra una única calificación por cliente y oferente.
      * El cliente y el oferente se obtienen de la reserva y de la sesión autenticada.
      */
     @Transactional
@@ -47,27 +46,13 @@ public class ClientRatingService {
         Reservation reservation = validateReservationForRating(reservationId);
         validateSubmittedReservationId(reservationId, dto.idReservation());
         Integer offererId = consumerService.getLoggedConsumerId();
-        Optional<ClientRating> previousRating = clientRatingRepository
-                .findByReservation_IdAndIsActiveFalse(reservationId);
-        if (clientRatingRepository.findByReservation_IdAndIsActiveTrue(reservationId).isPresent()) {
-            throw new InvalidDataException("Ya existe una calificación para esta reserva. Puede consultarla o editarla.");
-        }
-        if (previousRating.isPresent()
-                && !Objects.equals(previousRating.get().getOfferer().getIdConsumer(), offererId)) {
-            throw new AccessDeniedException("Solo el oferente autor puede reutilizar esta calificación.");
+        if (clientRatingRepository.findByClient_IdConsumerAndOfferer_IdConsumer(
+                reservation.getConsumer().getIdConsumer(), offererId).isPresent()) {
+            throw new InvalidDataException(
+                    "Ya existe una calificación de este oferente para el cliente.");
         }
 
         validateScore(dto.score());
-        if (previousRating.isPresent()) {
-            ClientRating rating = previousRating.get();
-            rating.setClient(reservation.getConsumer());
-            rating.setOfferer(consumerService.findById(offererId));
-            rating.setScore(dto.score());
-            rating.setPrivateComment(normalizeComment(dto.privateComment()));
-            rating.setIsActive(true);
-            return map(clientRatingRepository.save(rating));
-        }
-
         ClientRating rating = new ClientRating();
         rating.setReservation(reservation);
         rating.setClient(reservation.getConsumer());
@@ -76,7 +61,7 @@ public class ClientRatingService {
         rating.setPrivateComment(normalizeComment(dto.privateComment()));
         rating.setIsActive(true);
 
-        return map(clientRatingRepository.save(rating));
+        return map(clientRatingRepository.save(rating), reservationId);
     }
 
     /**
@@ -84,9 +69,12 @@ public class ClientRatingService {
      */
     @Transactional
     public ClientRatingDTO update(Integer reservationId, ClientRatingDTO dto) {
-        validateReservationForRating(reservationId);
+        Reservation reservation = validateReservationForRating(reservationId);
         validateSubmittedReservationId(reservationId, dto.idReservation());
-        ClientRating rating = clientRatingRepository.findByReservation_IdAndIsActiveTrue(reservationId)
+        Integer offererId = reservation.getSpace().getConsumerOwner().getIdConsumer();
+        ClientRating rating = clientRatingRepository
+                .findByClient_IdConsumerAndOfferer_IdConsumerAndIsActiveTrue(
+                        reservation.getConsumer().getIdConsumer(), offererId)
                 .orElseThrow(() -> new IdNotFoundException("la calificación privada", reservationId));
         if (!Objects.equals(dto.idClientRating(), rating.getIdClientRating())) {
             throw new InvalidDataException("El identificador no corresponde a la calificación de esta reserva.");
@@ -96,7 +84,7 @@ public class ClientRatingService {
 
         rating.setScore(dto.score());
         rating.setPrivateComment(normalizeComment(dto.privateComment()));
-        return map(clientRatingRepository.save(rating));
+        return map(clientRatingRepository.save(rating), reservationId);
     }
 
     /**
@@ -120,11 +108,15 @@ public class ClientRatingService {
                 .orElseThrow(() -> new IdNotFoundException("la reserva", reservationId));
         boolean admin = isAdmin();
         ClientRating rating = (admin
-                ? clientRatingRepository.findByReservation_Id(reservationId)
-                : clientRatingRepository.findByReservation_IdAndIsActiveTrue(reservationId))
+                ? clientRatingRepository.findByClient_IdConsumerAndOfferer_IdConsumer(
+                        reservation.getConsumer().getIdConsumer(),
+                        reservation.getSpace().getConsumerOwner().getIdConsumer())
+                : clientRatingRepository.findByClient_IdConsumerAndOfferer_IdConsumerAndIsActiveTrue(
+                        reservation.getConsumer().getIdConsumer(),
+                        reservation.getSpace().getConsumerOwner().getIdConsumer()))
                 .orElseThrow(() -> new IdNotFoundException("la calificación privada", reservationId));
         validateCanViewClientRatings(reservation);
-        return map(rating);
+        return map(rating, reservationId);
     }
 
     /**
@@ -280,6 +272,10 @@ public class ClientRatingService {
      * Convierte la entidad a DTO y expone únicamente los nombres de cliente y autor.
      */
     private ClientRatingDTO map(ClientRating rating) {
+        return map(rating, rating.getReservation().getId());
+    }
+
+    private ClientRatingDTO map(ClientRating rating, Integer reservationId) {
         Consumer client = rating.getClient();
         Consumer offerer = rating.getOfferer();
         String clientName = ((client.getFirstname() == null ? "" : client.getFirstname()) + " "
@@ -292,7 +288,7 @@ public class ClientRatingService {
 
         return new ClientRatingDTO(
                 rating.getIdClientRating(),
-                rating.getReservation().getId(),
+                reservationId,
                 client.getIdConsumer(),
                 clientName,
                 offerer.getIdConsumer(),

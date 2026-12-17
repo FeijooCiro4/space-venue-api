@@ -34,8 +34,9 @@ import org.springframework.web.bind.annotation.*;
         name = "Calificaciones privadas",
         description = """
                 Operaciones privadas de calificación de clientes por parte de oferentes.
-                Se puede calificar una reserva CONFIRMED, CANCELLED, REJECTED o COMPLETED
-                perteneciente a un espacio del oferente autenticado. La información no es una reseña pública
+                Se puede calificar al cliente de una reserva CONFIRMED, CANCELLED, REJECTED o COMPLETED
+                perteneciente a un espacio del oferente autenticado, una sola vez por oferente y cliente,
+                independientemente de cuántas reservas tengan. La información no es una reseña pública
                 ni modifica la puntuación del espacio.
                 """
 )
@@ -54,10 +55,10 @@ public class ClientRatingController {
     @Operation(
             summary = "Crear una calificación privada del cliente",
             description = """
-                    Crea una calificación asociada a la reserva indicada. Solo el dueño del espacio
+                    Crea una calificación para el cliente de la reserva indicada. Solo el dueño del espacio
                     puede calificar al cliente de una reserva CONFIRMED, CANCELLED, REJECTED o COMPLETED,
-                    con una calificación por reserva. Si la anterior fue dada de baja, puede reactivarla
-                    mediante una nueva creación usando el mismo flujo existente.
+                    una sola vez por cliente, incluso si hay otras reservas o espacios del mismo oferente.
+                    Para cambiar la calificación existente debe usar la operación de actualización.
                     El cliente y el
                     oferente se obtienen de la reserva y de la sesión autenticada, no del cuerpo.
                     En el cuerpo solo se utilizan score y privateComment; id debe ser null.
@@ -66,10 +67,11 @@ public class ClientRatingController {
     @ApiResponses({
             @ApiResponse(responseCode = "201", description = "Calificación creada",
                     content = @Content(schema = @Schema(implementation = ClientRatingDTO.class))),
-            @ApiResponse(responseCode = "400", description = "Datos inválidos, puntuación fuera de rango, estado no calificable o ya existe una calificación para la reserva"),
+            @ApiResponse(responseCode = "400", description = "Datos inválidos, puntuación fuera de rango, estado no calificable o ya existe una calificación del oferente para el cliente"),
             @ApiResponse(responseCode = "401", description = "Se requiere autenticación"),
             @ApiResponse(responseCode = "403", description = "El usuario no es oferente o no es dueño del espacio"),
-            @ApiResponse(responseCode = "404", description = "No se encontró la reserva")
+            @ApiResponse(responseCode = "404", description = "No se encontró la reserva"),
+            @ApiResponse(responseCode = "409", description = "Ya existe una calificación para el par cliente-oferente")
     })
     public ResponseEntity<ClientRatingDTO> create(
             @Parameter(description = "Identificador de la reserva", example = "42")
@@ -108,9 +110,10 @@ public class ClientRatingController {
     @Operation(
             summary = "Actualizar una calificación privada",
             description = """
-                    Actualiza la puntuación y el comentario privado de una reserva. El campo id
-                    debe contener el identificador de la calificación existente. La ruta identifica
-                    la reserva; el cliente y el oferente no se cambian desde el cuerpo.
+                    Actualiza la puntuación y el comentario privado del cliente de la reserva indicada.
+                    El campo id debe contener el identificador de la calificación existente del par
+                    cliente-oferente. La ruta identifica una reserva calificable de ese cliente;
+                    el cliente y el oferente no se cambian desde el cuerpo.
                     """
     )
     @ApiResponses({
@@ -156,8 +159,8 @@ public class ClientRatingController {
     @PreAuthorize("hasAnyRole('OFFERER', 'ADMIN')")
     @SecurityRequirement(name = "bearerAuth")
     @Operation(
-            summary = "Consultar la calificación privada de una reserva",
-            description = "Un oferente con alguna reserva del cliente en un espacio propio, o un administrador, puede consultar la calificación activa. El administrador también puede ver las inactivas."
+            summary = "Consultar la calificación privada del cliente de una reserva",
+            description = "Devuelve la calificación del par cliente-oferente correspondiente a la reserva, aunque se haya creado desde otra reserva del mismo cliente y oferente. Un oferente con alguna reserva del cliente en un espacio propio, o un administrador, puede consultar la calificación activa. El administrador también puede ver las inactivas."
     )
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Calificación encontrada",

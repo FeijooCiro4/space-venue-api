@@ -14,11 +14,11 @@ import java.util.Optional;
 public interface ClientRatingRepository extends JpaRepository<ClientRating, Integer> {
     Optional<ClientRating> findByIdClientRatingAndIsActiveTrue(Integer idClientRating);
 
-    Optional<ClientRating> findByReservation_IdAndIsActiveTrue(Integer reservationId);
+    Optional<ClientRating> findByClient_IdConsumerAndOfferer_IdConsumer(
+            Integer clientId, Integer offererId);
 
-    Optional<ClientRating> findByReservation_IdAndIsActiveFalse(Integer reservationId);
-
-    Optional<ClientRating> findByReservation_Id(Integer reservationId);
+    Optional<ClientRating> findByClient_IdConsumerAndOfferer_IdConsumerAndIsActiveTrue(
+            Integer clientId, Integer offererId);
 
     // Listado paginado de las calificaciones recibidas por un cliente.
     // offererId null = de cualquier autor; active null = activas y dadas de baja (admin).

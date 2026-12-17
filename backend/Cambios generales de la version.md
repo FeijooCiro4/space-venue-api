@@ -184,13 +184,19 @@ La calificación es independiente de los comentarios públicos de espacios y no 
 - `GET /api/reservations/{id}/client-rating`: consulta la calificación de una reserva.
 - `DELETE /api/reservations/client-rating/{idClientRating}`: realiza baja lógica por ID de calificación.
 - `GET /api/reservations/{idClient}/ratings`: lista las calificaciones privadas del cliente
-  indicado para los espacios del oferente autenticado.
+  indicado. El oferente debe tener al menos una reserva con ese cliente y puede consultar
+  las calificaciones de cualquier autor.
 
-Solo están habilitadas reservas activas en estado `COMPLETED` y pertenecientes a un espacio
-del oferente autenticado. Cada cliente puede tener una única calificación activa por espacio;
-si la calificación anterior fue dada de baja lógicamente, puede crear otra. Las calificaciones
-tienen puntuación de 1 a 5 y comentario privado opcional de hasta 500 caracteres. El administrador
-puede consultar las calificaciones y modificar o eliminar cualquiera.
+Solo se pueden calificar reservas en estado `CONFIRMED`, `CANCELLED`, `REJECTED` o `COMPLETED`
+pertenecientes a espacios del oferente autenticado. Cada oferente puede realizar una sola
+calificación por cliente, independientemente de cuántas reservas o espacios propios tengan.
+Las bajas lógicas no permiten crear una calificación nueva para ese mismo par; la calificación
+existente debe reactivarse por un administrador. Las calificaciones tienen puntuación de 1 a 5
+y comentario privado opcional de hasta 500 caracteres. El administrador puede consultar las
+calificaciones y modificar o eliminar cualquiera.
+
+Al desplegar sobre una base de datos existente, consolidar los pares cliente-oferente que ya
+tengan más de una calificación antes de que Hibernate agregue la nueva restricción única.
 
 ## Espacios destacados
 
@@ -200,4 +206,3 @@ promedio bayesiano `score = (v / (v + m)) * R + (m / (v + m)) * C` (desempate po
 y luego `idSpace` descendente). `C` es el promedio global ponderado por reseñas y `m` es la mediana
 dinámica de reseñas acotada entre `app.featured.min-confidence-reviews` y
 `app.featured.max-confidence-reviews`.
-

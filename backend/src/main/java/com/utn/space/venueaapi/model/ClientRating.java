@@ -16,8 +16,8 @@ import java.time.LocalDateTime;
 @Table(
         name = "client_ratings",
         uniqueConstraints = @UniqueConstraint(
-                name = "uk_client_rating_reservation",
-                columnNames = "id_reservation"
+                name = "uk_client_rating_client_offerer",
+                columnNames = {"id_client", "id_offerer"}
         )
 )
 public class ClientRating {
@@ -27,7 +27,7 @@ public class ClientRating {
     private Integer idClientRating;
 
     ///-----------------------------------------Links con otras entidades---------------------------------------
-    @OneToOne(fetch = FetchType.LAZY)
+    @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "id_reservation", nullable = false)
     @JsonIgnoreProperties({"services", "consumer", "space"})
     private Reservation reservation;
